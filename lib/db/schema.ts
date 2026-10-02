@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, primaryKey } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
 // ─── Usuários ────────────────────────────────────────────────────────────────
@@ -19,59 +19,31 @@ export const users = sqliteTable("users", {
   updatedAt: text("updated_at")
     .notNull()
     .default(sql`(datetime('now'))`),
+  deletedAt: text("deleted_at"),
 });
-
-// ─── Grupos de acesso ────────────────────────────────────────────────────────
-export const groups = sqliteTable("groups", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => crypto.randomUUID()),
-  name: text("name").notNull().unique(),
-  description: text("description"),
-  icon: text("icon").notNull().default("Shield"),
-  createdAt: text("created_at")
-    .notNull()
-    .default(sql`(datetime('now'))`),
-  updatedAt: text("updated_at")
-    .notNull()
-    .default(sql`(datetime('now'))`),
-});
-
-// ─── Permissões por grupo (M:N) ───────────────────────────────────────────────
-// As permissões são chaves estáticas definidas em lib/auth/permissions.ts
-export const groupPermissions = sqliteTable(
-  "group_permissions",
-  {
-    groupId: text("group_id")
-      .notNull()
-      .references(() => groups.id, { onDelete: "cascade" }),
-    permission: text("permission").notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.groupId, t.permission] })]
-);
-
-// ─── Usuários em grupos (M:N) ─────────────────────────────────────────────────
-export const userGroups = sqliteTable(
-  "user_groups",
-  {
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    groupId: text("group_id")
-      .notNull()
-      .references(() => groups.id, { onDelete: "cascade" }),
-  },
-  (t) => [primaryKey({ columns: [t.userId, t.groupId] })]
-);
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type UserRole = "ADMIN" | "OPERATOR";
 
-export type Group = typeof groups.$inferSelect;
-export type NewGroup = typeof groups.$inferInsert;
 
+// — Proprietários —
+export const owners = sqliteTable("owners", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  name: text("name").notNull(),
+  phone: text("phone").notNull().unique(),
+  email: text("email"),
+  document: text("document"), // CPF ou CNPJ
+  notes: text("notes"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+  deletedAt: text("deleted_at"),
+});
+
+export type Owner = typeof owners.$inferSelect;
+export type NewOwner = typeof owners.$inferInsert;
 
 // — Locais (Estabelecimentos) —
 export const places = sqliteTable("places", {
@@ -80,11 +52,13 @@ export const places = sqliteTable("places", {
   address: text("address").notNull(),
   maxCapacity: integer("max_capacity").notNull(),
   price: integer("price").notNull(),
-  ownerName: text("owner_name").notNull(),
-  ownerPhone: text("owner_phone").notNull(),
+  priceType: text("price_type", { enum: ["HOURLY", "DAILY"] }).notNull().default("DAILY"),
+  minDaysBetweenReservations: integer("min_days_between_reservations").notNull().default(0),
+  ownerId: text("owner_id").notNull().references(() => owners.id, { onDelete: "restrict" }),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
   updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+  deletedAt: text("deleted_at"),
 });
 
 export type Place = typeof places.$inferSelect;
@@ -94,12 +68,13 @@ export type NewPlace = typeof places.$inferInsert;
 export const customers = sqliteTable("customers", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   name: text("name").notNull(),
-  phone: text("phone").notNull(),
+  phone: text("phone").notNull().unique(),
   email: text("email"),
   document: text("document"), // CPF ou CNPJ
   notes: text("notes"),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
   updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+  deletedAt: text("deleted_at"),
 });
 
 export type Customer = typeof customers.$inferSelect;
@@ -114,7 +89,8 @@ export const reservations = sqliteTable("reservations", {
   customerId: text("customer_id")
     .notNull()
     .references(() => customers.id, { onDelete: "restrict" }),
-  date: text("date").notNull(), // Formato YYYY-MM-DD
+  startDate: text("start_date").notNull(), // Formato YYYY-MM-DD
+  endDate: text("end_date").notNull(), // Formato YYYY-MM-DD
   startTime: text("start_time").notNull(), // HH:MM
   endTime: text("end_time").notNull(), // HH:MM
   status: text("status", { enum: ["PENDENTE", "CONFIRMADA", "CANCELADA", "CONCLUIDA"] })
@@ -127,6 +103,7 @@ export const reservations = sqliteTable("reservations", {
   notes: text("notes"),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
   updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+  deletedAt: text("deleted_at"),
 });
 
 export type Reservation = typeof reservations.$inferSelect;
@@ -142,6 +119,7 @@ export const chats = sqliteTable("chats", {
   lastMessageAt: text("last_message_at"),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
   updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+  deletedAt: text("deleted_at"),
 });
 
 export const chatMessages = sqliteTable("chat_messages", {
@@ -164,6 +142,7 @@ export const autoReplies = sqliteTable("auto_replies", {
   response: text("response").notNull(),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  deletedAt: text("deleted_at"),
 });
 
 export type AutoReply = typeof autoReplies.$inferSelect;

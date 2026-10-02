@@ -1,8 +1,6 @@
 /**
  * Permissões do sistema.
  * Para adicionar novos módulos: basta adicionar entradas aqui.
- * As permissões são estáticas (definidas em código), mas os grupos
- * e suas atribuições são dinâmicos (armazenados no banco).
  */
 
 export const PERMISSIONS = {
@@ -28,7 +26,6 @@ export const PERMISSIONS = {
   // ── Administração ─────────────────────────
   USUARIOS_VER: "USUARIOS_VER",
   USUARIOS_GERENCIAR: "USUARIOS_GERENCIAR",
-  GRUPOS_GERENCIAR: "GRUPOS_GERENCIAR",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -46,18 +43,6 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   RELATORIOS_VER: "Visualizar relatórios",
   USUARIOS_VER: "Visualizar usuários",
   USUARIOS_GERENCIAR: "Gerenciar usuários",
-  GRUPOS_GERENCIAR: "Gerenciar grupos de acesso",
-};
-
-/** Agrupamento de permissões para exibição em formulários */
-export const PERMISSION_CATEGORIES: Record<string, Permission[]> = {
-  Clientes: ["CLIENTES_VER", "CLIENTES_GERENCIAR"],
-  Locais: ["LOCAIS_VER", "LOCAIS_GERENCIAR"],
-  Reservas: ["RESERVAS_VER", "RESERVAS_GERENCIAR"],
-  Atendimentos: ["ATENDIMENTOS_VER", "ATENDIMENTOS_GERENCIAR"],
-  Relatórios: ["RELATORIOS_VER"],
-  Administração: ["USUARIOS_VER", "USUARIOS_GERENCIAR", "GRUPOS_GERENCIAR"],
 };
 
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
-

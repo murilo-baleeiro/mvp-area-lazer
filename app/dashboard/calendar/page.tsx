@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { groupRepository } from "@/lib/db/repositories/group.repository";
 import { reservationRepository } from "@/lib/db/repositories/reservation.repository";
 import CalendarClient from "./_components/calendar-client";
 
@@ -10,13 +9,6 @@ export default async function CalendarPage(props: {
   const searchParams = await props.searchParams;
   const session = await getSession();
   if (!session) redirect("/login");
-
-  if (session.role !== "ADMIN") {
-    const permissions = await groupRepository.getUserPermissions(session.userId);
-    if (!permissions.includes("RESERVAS_VER")) {
-      redirect("/dashboard");
-    }
-  }
 
   // Parse month and year from URL, defaulting to current date
   const now = new Date();

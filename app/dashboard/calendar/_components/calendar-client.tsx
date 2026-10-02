@@ -84,7 +84,7 @@ export default function CalendarClient({ initialMonth, initialYear, reservations
   }
 
   const getReservationsForDate = (dateStr: string) => {
-    return reservations.filter(r => r.date === dateStr);
+    return reservations.filter(r => dateStr >= r.startDate && dateStr <= r.endDate);
   };
 
   const statusColors: Record<string, string> = {
@@ -122,97 +122,161 @@ export default function CalendarClient({ initialMonth, initialYear, reservations
             {monthNames[initialMonth - 1]} {initialYear}
           </h2>
           <div className="flex space-x-1">
-            <button onClick={prevMonth} className={`border rounded-md hover:bg-gray-50 ${compact ? "p-1" : "p-2"}`}><Icons.ChevronLeft className="w-5 h-5" /></button>
-            <button onClick={nextMonth} className={`border rounded-md hover:bg-gray-50 ${compact ? "p-1" : "p-2"}`}><Icons.ChevronRight className="w-5 h-5" /></button>
+            <button onClick={prevMonth} className={`border border-gray-200 rounded-lg text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:bg-gray-50 transition-colors ${compact ? "p-1" : "p-2"}`}><Icons.ChevronLeft className="w-5 h-5" /></button>
+            <button onClick={nextMonth} className={`border border-gray-200 rounded-lg text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:bg-gray-50 transition-colors ${compact ? "p-1" : "p-2"}`}><Icons.ChevronRight className="w-5 h-5" /></button>
           </div>
         </div>
 
-        <div className={`grid grid-cols-7 auto-rows-fr gap-px bg-gray-200 border border-gray-200 rounded-lg overflow-hidden flex-1 min-h-0 ${compact ? "" : ""}`}>
-          {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((day) => (
-            <div key={day} className={`bg-gray-50 text-center font-semibold text-gray-500 uppercase ${compact ? "py-1 text-[10px]" : "py-2 text-xs"}`}>
-              {day}
-            </div>
-          ))}
-
-          {days.map((dayObj, index) => {
-            const { dateStr, dayNum, isCurrentMonth } = dayObj;
-            const dayReservations = getReservationsForDate(dateStr);
-            const isSelected = selectedDate === dateStr;
-            const isToday = dateStr === new Date().toISOString().split('T')[0];
-
-            return (
-              <div
-                key={dateStr}
-                onClick={() => {
-                  if (compact) {
-                    router.push(`/dashboard/calendar?month=${initialMonth}&year=${initialYear}&date=${dateStr}`);
-                  } else {
-                    setSelectedDate(dateStr);
-                  }
-                }}
-                className={`p-1 flex flex-col transition-colors overflow-hidden relative cursor-pointer hover:bg-blue-50/50 ${isCurrentMonth ? "bg-white" : "bg-gray-50/50"
-                  } ${isSelected && !compact ? "ring-2 ring-blue-500 inset-0 z-10" : ""}`}
-              >
-                <div className={`flex justify-between items-start shrink-0 ${compact ? "mb-1" : "mb-2"}`}>
-                  <span
-                    className={`flex items-center justify-center rounded-full ${compact ? "w-5 h-5 text-xs" : "w-7 h-7 text-sm"
-                      } ${isToday
-                        ? "bg-blue-600 text-white font-bold"
-                        : isSelected && !compact
-                          ? "text-blue-700 font-bold"
-                          : isCurrentMonth
-                            ? "text-gray-700 font-medium"
-                            : "text-gray-400"
-                      }`}
-                  >
-                    {dayNum}
-                  </span>
-                  {!compact && dayReservations.length > 0 && (
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${isCurrentMonth ? "bg-blue-100 text-blue-700" : "bg-gray-200 text-gray-500"}`}>
-                      {dayReservations.length}
-                    </span>
-                  )}
-                </div>
-
-                {compact && dayReservations.length > 0 && (
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm ${isCurrentMonth ? "bg-blue-100 text-blue-800 border border-blue-200" : "bg-gray-200 text-gray-500"}`}>
-                      {dayReservations.length} {dayReservations.length === 1 ? "res." : "res."}
-                    </span>
-                  </div>
-                )}
-
-                <div className={`mt-auto ${compact ? "flex flex-wrap gap-1 px-0.5" : "space-y-1"}`}>
-                  {compact ? (
-                    // Compact mode: just show dots
-                    dayReservations.map(res => (
-                      <div key={res.id} className={`w-1.5 h-1.5 rounded-full ${isCurrentMonth ? statusBgColors[res.status] || "bg-gray-300" : "bg-gray-200"}`} title={`${res.startTime} - ${res.customerName}`} />
-                    ))
-                  ) : (
-                    // Full mode: show text blocks
-                    <>
-                      {dayReservations.slice(0, 3).map(res => (
-                        <div key={res.id} className={`text-[10px] px-1.5 py-1 rounded truncate border ${isCurrentMonth ? statusColors[res.status] || "bg-gray-100" : "bg-gray-100 text-gray-400 border-gray-200"}`}>
-                          {res.startTime} - {res.customerName.split(" ")[0]}
-                        </div>
-                      ))}
-                      {dayReservations.length > 3 && (
-                        <div className="text-[10px] text-gray-500 text-center font-medium mt-1">
-                          +{dayReservations.length - 3} mais
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
+        <div className={`flex flex-col bg-gray-200 border border-gray-200 rounded-lg overflow-hidden flex-1 min-h-0 gap-px ${compact ? "" : ""}`}>
+          <div className="grid grid-cols-7 gap-px shrink-0">
+            {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((day) => (
+              <div key={day} className={`bg-gray-50 flex items-center justify-center font-semibold text-gray-500 uppercase ${compact ? "py-1 text-[11px]" : "py-2 text-sm"}`}>
+                {day}
               </div>
-            );
-          })}
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 auto-rows-fr gap-px flex-1 min-h-0">
+            {days.map((dayObj, index) => {
+              const { dateStr, dayNum, isCurrentMonth } = dayObj;
+              const dayReservations = getReservationsForDate(dateStr);
+              const isSelected = selectedDate === dateStr;
+              const todayDate = new Date();
+              const todayStr = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, "0")}-${String(todayDate.getDate()).padStart(2, "0")}`;
+              const isToday = dateStr === todayStr;
+
+              return (
+                <div
+                  key={dateStr}
+                  onClick={() => {
+                    if (compact) {
+                      router.push(`/dashboard/calendar?month=${initialMonth}&year=${initialYear}&date=${dateStr}`);
+                    } else {
+                      setSelectedDate(dateStr);
+                    }
+                  }}
+                  className={`p-1 flex flex-col transition-colors overflow-hidden relative cursor-pointer hover:bg-blue-50/50 ${isCurrentMonth ? "bg-white" : "bg-gray-50/50"
+                    } ${isSelected && !compact ? "ring-2 ring-blue-500 inset-0 z-10" : ""}`}
+                >
+                  <div className={`flex justify-between items-start shrink-0 ${compact ? "mb-1" : "mb-2"}`}>
+                    <span
+                      className={`flex items-center justify-center rounded-full ${compact ? "w-5 h-5 text-xs" : "w-7 h-7 text-sm"
+                        } ${isToday
+                          ? "bg-blue-600 text-white font-bold"
+                          : isSelected && !compact
+                            ? "text-blue-700 font-bold"
+                            : isCurrentMonth
+                              ? "text-gray-700 font-medium"
+                              : "text-gray-400"
+                        }`}
+                    >
+                      {dayNum}
+                    </span>
+                    {!compact && dayReservations.length > 0 && (
+                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${isCurrentMonth ? "bg-blue-100 text-blue-700" : "bg-gray-200 text-gray-500"}`}>
+                        {dayReservations.length}
+                      </span>
+                    )}
+                  </div>
+
+                  {compact && dayReservations.length > 0 && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm ${isCurrentMonth ? "bg-blue-100 text-blue-800 border border-blue-200" : "bg-gray-200 text-gray-500"}`}>
+                        {dayReservations.length} {dayReservations.length === 1 ? "res." : "res."}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className={`mt-auto w-full ${compact ? "flex flex-col gap-0.5 px-0.5 pb-0.5" : "flex flex-col gap-1 pb-1"}`}>
+                    {compact ? (
+                      // Compact mode: tiny lines/dots
+                      dayReservations.slice(0, 4).map(res => {
+                        const isStart = res.startDate === dateStr;
+                        const isEnd = res.endDate === dateStr;
+                        const isSingle = isStart && isEnd;
+                        const bgColor = isCurrentMonth ? statusBgColors[res.status] || "bg-gray-300" : "bg-gray-200";
+
+                        if (isSingle) {
+                          return <div key={res.id} className={`w-1.5 h-1.5 rounded-full ${bgColor} shrink-0`} title={`${res.startTime} - ${res.customerName}`} />;
+                        }
+
+                        let shapeClass = "";
+                        let marginClass = "";
+                        if (isStart) {
+                          shapeClass = "rounded-l-full rounded-r-none";
+                          marginClass = "mr-[-5px] w-[calc(100%+5px)]";
+                        } else if (isEnd) {
+                          shapeClass = "rounded-r-full rounded-l-none";
+                          marginClass = "ml-[-5px] w-[calc(100%+5px)]";
+                        } else {
+                          shapeClass = "rounded-none";
+                          marginClass = "mx-[-5px] w-[calc(100%+10px)]";
+                        }
+
+                        return (
+                          <div key={res.id} className={`h-1.5 ${shapeClass} ${marginClass} ${bgColor} z-10 relative`} title={`${res.startTime} - ${res.customerName}`} />
+                        );
+                      })
+                    ) : (
+                      // Full mode: show text blocks
+                      <>
+                        {dayReservations.slice(0, 3).map(res => {
+                          const isStart = res.startDate === dateStr;
+                          const isEnd = res.endDate === dateStr;
+                          const isSingle = isStart && isEnd;
+
+                          let shapeClass = "rounded";
+                          let marginClass = "mx-1";
+                          let borderClass = "border";
+
+                          if (!isSingle) {
+                            if (isStart) {
+                              shapeClass = "rounded-l-md rounded-r-none";
+                              marginClass = "ml-1 mr-[-5px] pr-2";
+                              borderClass = "border border-r-0";
+                            } else if (isEnd) {
+                              shapeClass = "rounded-r-md rounded-l-none";
+                              marginClass = "mr-1 ml-[-5px] pl-2";
+                              borderClass = "border border-l-0";
+                            } else {
+                              shapeClass = "rounded-none";
+                              marginClass = "mx-[-5px] px-2";
+                              borderClass = "border-y border-x-0";
+                            }
+                          }
+
+                          const colorClass = isCurrentMonth
+                            ? statusColors[res.status] || "bg-gray-100"
+                            : "bg-gray-100 text-gray-400 border-gray-200";
+
+                          return (
+                            <div
+                              key={res.id}
+                              className={`text-[10px] px-1.5 py-1 min-h-6.5 flex items-center truncate z-10 relative ${shapeClass} ${marginClass} ${borderClass} ${colorClass}`}
+                              title={`${res.startTime} - ${res.customerName}`}
+                            >
+                              {isStart || isSingle ? `${res.startTime} - ${res.customerName.split(" ")[0]}` : "\u00A0"}
+                            </div>
+                          );
+                        })}
+                        {dayReservations.length > 3 && (
+                          <div className="text-[10px] text-gray-500 text-center font-medium mt-0.5">
+                            +{dayReservations.length - 3} mais
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {/* Side Panel for Selected Day - Only visible in full mode */}
       {!compact && (
-        <div className="w-full lg:w-80 flex-shrink-0 h-full overflow-y-auto pr-0 lg:pr-4 pb-4">
+        <div className="w-full lg:w-80 shrink-0 h-full overflow-y-auto pr-0 lg:pr-4 pb-4">
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <h3 className="text-lg font-bold text-gray-900 mb-1">
               {selectedDate ? new Date(selectedDate + "T12:00:00").toLocaleDateString('pt-BR') : "Selecione um dia"}

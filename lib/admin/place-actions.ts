@@ -12,8 +12,9 @@ export type PlaceFormState = {
     address?: string;
     maxCapacity?: string;
     price?: string;
-    ownerName?: string;
-    ownerPhone?: string;
+    priceType?: string;
+    minDaysBetweenReservations?: string;
+    ownerId?: string;
   };
 } | null;
 
@@ -23,11 +24,12 @@ export async function createPlaceAction(_prev: PlaceFormState, formData: FormDat
   const name = (formData.get("name") as string)?.trim();
   const address = (formData.get("address") as string)?.trim();
   const maxCapacity = parseInt(formData.get("maxCapacity") as string, 10);
-  // price is input as float (e.g. 500.50), store as cents
   const priceInput = parseFloat((formData.get("price") as string)?.replace(",", ".") || "0");
   const price = Math.round(priceInput * 100);
-  const ownerName = (formData.get("ownerName") as string)?.trim();
-  const ownerPhone = (formData.get("ownerPhone") as string)?.trim();
+  const priceType = (formData.get("priceType") as string) === "HOURLY" ? "HOURLY" : "DAILY";
+  const minDaysStr = formData.get("minDaysBetweenReservations") as string;
+  const minDaysBetweenReservations = minDaysStr ? parseInt(minDaysStr, 10) : 0;
+  const ownerId = (formData.get("ownerId") as string)?.trim();
   const active = formData.get("active") === "true";
 
   const fieldErrors: NonNullable<PlaceFormState>["fieldErrors"] = {};
@@ -35,8 +37,8 @@ export async function createPlaceAction(_prev: PlaceFormState, formData: FormDat
   if (!address) fieldErrors.address = "Endereço é obrigatório.";
   if (isNaN(maxCapacity) || maxCapacity <= 0) fieldErrors.maxCapacity = "Capacidade inválida.";
   if (isNaN(price) || price < 0) fieldErrors.price = "Valor inválido.";
-  if (!ownerName) fieldErrors.ownerName = "Nome do proprietário é obrigatório.";
-  if (!ownerPhone) fieldErrors.ownerPhone = "Contato do proprietário é obrigatório.";
+  if (isNaN(minDaysBetweenReservations) || minDaysBetweenReservations < 0) fieldErrors.minDaysBetweenReservations = "Intervalo inválido.";
+  if (!ownerId) fieldErrors.ownerId = "Proprietário é obrigatório.";
 
   if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
 
@@ -46,8 +48,9 @@ export async function createPlaceAction(_prev: PlaceFormState, formData: FormDat
       address,
       maxCapacity,
       price,
-      ownerName,
-      ownerPhone,
+      priceType,
+      minDaysBetweenReservations,
+      ownerId,
       active,
     });
   } catch (error) {
@@ -66,8 +69,10 @@ export async function updatePlaceAction(id: string, _prev: PlaceFormState, formD
   const maxCapacity = parseInt(formData.get("maxCapacity") as string, 10);
   const priceInput = parseFloat((formData.get("price") as string)?.replace(",", ".") || "0");
   const price = Math.round(priceInput * 100);
-  const ownerName = (formData.get("ownerName") as string)?.trim();
-  const ownerPhone = (formData.get("ownerPhone") as string)?.trim();
+  const priceType = (formData.get("priceType") as string) === "HOURLY" ? "HOURLY" : "DAILY";
+  const minDaysStr = formData.get("minDaysBetweenReservations") as string;
+  const minDaysBetweenReservations = minDaysStr ? parseInt(minDaysStr, 10) : 0;
+  const ownerId = (formData.get("ownerId") as string)?.trim();
   const active = formData.get("active") === "true";
 
   const fieldErrors: NonNullable<PlaceFormState>["fieldErrors"] = {};
@@ -75,8 +80,8 @@ export async function updatePlaceAction(id: string, _prev: PlaceFormState, formD
   if (!address) fieldErrors.address = "Endereço é obrigatório.";
   if (isNaN(maxCapacity) || maxCapacity <= 0) fieldErrors.maxCapacity = "Capacidade inválida.";
   if (isNaN(price) || price < 0) fieldErrors.price = "Valor inválido.";
-  if (!ownerName) fieldErrors.ownerName = "Nome do proprietário é obrigatório.";
-  if (!ownerPhone) fieldErrors.ownerPhone = "Contato do proprietário é obrigatório.";
+  if (isNaN(minDaysBetweenReservations) || minDaysBetweenReservations < 0) fieldErrors.minDaysBetweenReservations = "Intervalo inválido.";
+  if (!ownerId) fieldErrors.ownerId = "Proprietário é obrigatório.";
 
   if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
 
@@ -86,8 +91,9 @@ export async function updatePlaceAction(id: string, _prev: PlaceFormState, formD
       address,
       maxCapacity,
       price,
-      ownerName,
-      ownerPhone,
+      priceType,
+      minDaysBetweenReservations,
+      ownerId,
       active,
     });
   } catch (error) {

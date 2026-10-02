@@ -38,7 +38,7 @@ export default async function CustomersPage() {
           <div className="mt-6">
             <Link
               href="/dashboard/customers/new"
-              className="inline-flex items-center rounded-md bg-gray-900 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
+              className="inline-flex items-center rounded-md bg-gray-900 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-gray-700 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-gray-900"
             >
               <Icons.Plus className="-ml-0.5 mr-1.5 h-5 w-5" aria-hidden="true" />
               Cadastrar cliente

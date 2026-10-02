@@ -128,19 +128,6 @@ export const getWaClient = () => {
           fromMe: true,
           timestamp: new Date().toISOString(),
         });
-      } else if (existingChat.length === 0) {
-        // Se for a primeira mensagem da pessoa (novo chat) e não bateu com nenhuma regra, 
-        // manda a saudação padrão.
-        const defaultGreeting = "Olá, tudo bem? Já te atendo em um minuto!";
-        await client.sendMessage(msg.from, defaultGreeting);
-        
-        await db.insert(chatMessages).values({
-          id: `auto_greet_${msg.id._serialized}`,
-          chatId: chat.id._serialized,
-          body: defaultGreeting,
-          fromMe: true,
-          timestamp: new Date().toISOString(),
-        });
       }
     });
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import * as Icons from "lucide-react";
 import { reservationRepository } from "@/lib/db/repositories/reservation.repository";
 import { deleteReservationAction } from "@/lib/admin/reservation-actions";
+import { requirePermission } from "@/lib/auth/guards";
 
 export const metadata: Metadata = { title: "Reservas | Área Lazer" };
 
@@ -25,6 +26,8 @@ const formatCurrency = (cents: number) => {
 };
 
 export default async function ReservationsPage() {
+  await requirePermission("RESERVAS_VER");
+
   const reservations = await reservationRepository.findAllWithDetails();
 
   return (
@@ -87,13 +90,20 @@ export default async function ReservationsPage() {
             </thead>
             <tbody className="divide-y divide-gray-200 bg-white">
               {reservations.map((reservation) => {
-                const dateObj = new Date(`${reservation.date}T12:00:00Z`);
+                const startObj = new Date(`${reservation.startDate}T12:00:00Z`);
+                const endObj = new Date(`${reservation.endDate}T12:00:00Z`);
+                
+                const startStr = startObj.toLocaleDateString("pt-BR");
+                const endStr = endObj.toLocaleDateString("pt-BR");
+                
+                const dateDisplay = startStr === endStr ? startStr : `${startStr} a ${endStr}`;
+
                 return (
                   <tr key={reservation.id}>
                     <td className="whitespace-nowrap py-4 pl-4 pr-3 sm:pl-6">
                       <div className="flex flex-col">
                         <span className="text-sm font-semibold text-gray-900">
-                          {dateObj.toLocaleDateString("pt-BR")}
+                          {dateDisplay}
                         </span>
                         <span className="text-xs text-gray-500 mt-0.5 flex items-center gap-1">
                           <Icons.Clock className="w-3 h-3" />

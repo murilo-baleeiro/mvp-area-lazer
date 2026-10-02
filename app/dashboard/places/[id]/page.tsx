@@ -1,11 +1,15 @@
 import { notFound } from "next/navigation";
 import { placeRepository } from "@/lib/db/repositories/place.repository";
+import { ownerRepository } from "@/lib/db/repositories/owner.repository";
 import { updatePlaceAction } from "@/lib/admin/place-actions";
 import PlaceForm from "../_components/place-form";
+import { requirePermission } from "@/lib/auth/guards";
 
 type Props = { params: Promise<{ id: string }> };
 
 export default async function EditPlacePage({ params }: Props) {
+  await requirePermission("LOCAIS_GERENCIAR");
+
   const { id } = await params;
   const place = await placeRepository.findById(id);
 
@@ -13,6 +17,7 @@ export default async function EditPlacePage({ params }: Props) {
     notFound();
   }
 
+  const owners = await ownerRepository.findAll();
   const updateAction = updatePlaceAction.bind(null, id);
 
   return (
@@ -28,6 +33,7 @@ export default async function EditPlacePage({ params }: Props) {
         <PlaceForm
           action={updateAction}
           submitLabel="Salvar alterações"
+          owners={owners}
           defaultValues={place}
         />
       </div>

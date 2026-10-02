@@ -2,14 +2,16 @@
 
 import { db } from "@/lib/db";
 import { autoReplies, systemSettings } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { requirePermission } from "@/lib/auth/guards"; // Use only if this is admin restricted
+import { requireAdmin, requirePermission } from "@/lib/auth/guards";
+
+// ─── Respostas automáticas ─────────────────────────────────────────────────────
+// Somente ADMIN pode criar/editar/excluir regras de automação do WhatsApp.
 
 export async function createAutoReplyAction(formData: FormData) {
-  // Opcional: restringir apenas a quem gerencia
-  // await requirePermission("GRUPOS_GERENCIAR"); // Como não tem permissão específica para WA, pode-se usar uma genérica ou admin.
-  
+  await requireAdmin();
+
   const keyword = (formData.get("keyword") as string)?.trim();
   const response = (formData.get("response") as string)?.trim();
 
@@ -25,26 +27,57 @@ export async function createAutoReplyAction(formData: FormData) {
 }
 
 export async function deleteAutoReplyAction(id: string) {
-  await db.delete(autoReplies).where(eq(autoReplies.id, id));
+  await requireAdmin();
+
+  await db
+    .update(autoReplies)
+    .set({ deletedAt: sql`(datetime('now'))` })
+    .where(eq(autoReplies.id, id));
+
   revalidatePath("/dashboard/settings/whatsapp");
 }
 
 export async function toggleAutoReplyAction(id: string, currentState: boolean) {
-  await db.update(autoReplies).set({ active: !currentState }).where(eq(autoReplies.id, id));
+  await requireAdmin();
+
+  await db
+    .update(autoReplies)
+    .set({ active: !currentState })
+    .where(eq(autoReplies.id, id));
+
   revalidatePath("/dashboard/settings/whatsapp");
 }
 
+// ─── Bot mode ──────────────────────────────────────────────────────────────────
+// Somente ADMIN pode ligar/desligar o modo automático.
+
 export async function toggleBotModeAction(enabled: boolean) {
-  const existing = await db.select().from(systemSettings).where(eq(systemSettings.key, "auto_reply_mode")).limit(1);
+  await requireAdmin();
+
+  const existing = await db
+    .select()
+    .from(systemSettings)
+    .where(eq(systemSettings.key, "auto_reply_mode"))
+    .limit(1);
+
   if (existing.length === 0) {
     await db.insert(systemSettings).values({ key: "auto_reply_mode", value: enabled.toString() });
   } else {
-    await db.update(systemSettings).set({ value: enabled.toString(), updatedAt: new Date().toISOString() }).where(eq(systemSettings.key, "auto_reply_mode"));
+    await db
+      .update(systemSettings)
+      .set({ value: enabled.toString(), updatedAt: new Date().toISOString() })
+      .where(eq(systemSettings.key, "auto_reply_mode"));
   }
+
   revalidatePath("/dashboard");
 }
 
+// ─── Enviar mensagem no chat ────────────────────────────────────────────────────
+// Requer permissão de gerenciar atendimentos.
+
 export async function sendChatMessageAction(chatId: string, formData: FormData) {
+  await requirePermission("ATENDIMENTOS_GERENCIAR");
+
   const body = formData.get("body") as string;
   if (!body?.trim()) return;
 
@@ -55,4 +88,32 @@ export async function sendChatMessageAction(chatId: string, formData: FormData) 
   });
 
   revalidatePath(`/dashboard/chats/${encodeURIComponent(chatId)}`);
+}
+
+// ─── Desconectar WhatsApp ──────────────────────────────────────────────────────
+// Somente ADMIN pode desconectar o WhatsApp.
+
+export async function disconnectWhatsAppAction() {
+  await requireAdmin();
+
+  const existing = await db
+    .select()
+    .from(systemSettings)
+    .where(eq(systemSettings.key, "wa_state"))
+    .limit(1);
+
+  if (existing.length > 0 && existing[0].value) {
+    const currentState = JSON.parse(existing[0].value);
+    currentState.command = "logout";
+    currentState.isConnected = false;
+    currentState.qrCodeUrl = null;
+    currentState.isInitializing = true;
+
+    await db
+      .update(systemSettings)
+      .set({ value: JSON.stringify(currentState), updatedAt: new Date().toISOString() })
+      .where(eq(systemSettings.key, "wa_state"));
+  }
+
+  revalidatePath("/dashboard");
 }

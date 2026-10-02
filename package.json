@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "check-env": "tsx scripts/check-env.ts",
+    "predev": "npm run check-env",
+    "prebuild": "npm run check-env",
+    "prestart": "npm run check-env",
     "dev": "concurrently \"next dev\" \"npx tsx --watch scripts/whatsapp.ts\"",
     "build": "next build",
     "start": "next start",
@@ -11,7 +15,9 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "db:seed": "tsx scripts/seed.ts"
+    "db:seed": "tsx scripts/seed.ts",
+    "db:setup": "tsx scripts/setup-db.ts",
+    "clear": "tsx scripts/clear-cache.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -25,7 +31,7 @@
     "react-dom": "19.2.8",
     "server-only": "^0.0.1",
     "tailwindcss-animated": "^2.1.0",
-    "whatsapp-web.js": "^1.34.7",
+    "whatsapp-web.js": "^1.34.2",
     "zod": "^4.6.5"
   },
   "devDependencies": {

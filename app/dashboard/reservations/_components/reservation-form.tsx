@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import * as Icons from "lucide-react";
 import type { Place } from "@/lib/db/schema";
 import type { Customer } from "@/lib/db/schema";
+import DateRangePicker from "./date-range-picker";
 
 type Props = {
   action: (prev: any, formData: FormData) => Promise<any>;
@@ -14,7 +15,8 @@ type Props = {
   defaultValues?: {
     placeId?: string;
     customerId?: string;
-    date?: string;
+    startDate?: string;
+    endDate?: string;
     startTime?: string;
     endTime?: string;
     status?: string;
@@ -24,12 +26,164 @@ type Props = {
   };
 };
 
+const timeOptions = Array.from({ length: 48 }).map((_, i) => {
+  const h = Math.floor(i / 2);
+  const m = i % 2 === 0 ? "00" : "30";
+  return `${String(h).padStart(2, '0')}:${m}`;
+});
+
 export default function ReservationForm({ action, submitLabel, places, customers, defaultValues = {} }: Props) {
   const [state, formAction, pending] = useActionState(action, null);
 
-  const defaultAmount = defaultValues.amount !== undefined 
+  const [placeId, setPlaceId] = useState(defaultValues.placeId || "");
+  const [customerId, setCustomerId] = useState(defaultValues.customerId || "");
+  const [startDate, setStartDate] = useState(defaultValues.startDate || "");
+  const [endDate, setEndDate] = useState(defaultValues.endDate || "");
+  const [startTime, setStartTime] = useState(defaultValues.startTime || "");
+  const [endTime, setEndTime] = useState(defaultValues.endTime || "");
+  const [status, setStatus] = useState(defaultValues.status || "PENDENTE");
+  const [paymentStatus, setPaymentStatus] = useState(defaultValues.paymentStatus || "PENDENTE");
+  const [notes, setNotes] = useState(defaultValues.notes || "");
+
+  const initialAmount = defaultValues.amount !== undefined 
     ? (defaultValues.amount / 100).toFixed(2)
     : "";
+  const [amount, setAmount] = useState(initialAmount);
+
+  const isMounted = useRef(false);
+
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
+
+  // Inicializar o campo de busca de cliente se já houver um selecionado
+  useEffect(() => {
+    if (customerId) {
+      const c = customers.find(x => x.id === customerId);
+      if (c) {
+        setCustomerSearch(`${c.name} (${c.phone})`);
+      }
+    }
+  }, [customerId, customers]);
+
+  const filteredCustomers = customerSearch.length >= 3 
+    ? customers.filter(c => 
+        c.name.toLowerCase().includes(customerSearch.toLowerCase()) || 
+        c.phone.includes(customerSearch)
+      ).slice(0, 5) // limitar a 5 resultados para não poluir
+    : [];
+
+  const handleCustomerSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setCustomerSearch(val);
+    if (customerId) setCustomerId(""); // Limpa o ID se o usuário voltar a digitar
+    setShowCustomerDropdown(val.length >= 3);
+  };
+
+  const selectCustomer = (c: Customer) => {
+    setCustomerId(c.id);
+    setCustomerSearch(`${c.name} (${c.phone})`);
+    setShowCustomerDropdown(false);
+  };
+
+  const handleCustomerKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Tab" && showCustomerDropdown && filteredCustomers.length > 0) {
+      e.preventDefault();
+      selectCustomer(filteredCustomers[0]);
+    } else if (e.key === "Escape") {
+      setShowCustomerDropdown(false);
+    }
+  };
+
+  const [placeSearch, setPlaceSearch] = useState("");
+  const [showPlaceDropdown, setShowPlaceDropdown] = useState(false);
+
+  // Inicializar o campo de busca de local se já houver um selecionado
+  useEffect(() => {
+    if (placeId) {
+      const p = places.find(x => x.id === placeId);
+      if (p) {
+        setPlaceSearch(p.name);
+      }
+    }
+  }, [placeId, places]);
+
+  const filteredPlaces = placeSearch.length >= 3 
+    ? places.filter(p => 
+        p.name.toLowerCase().includes(placeSearch.toLowerCase())
+      ).slice(0, 5)
+    : [];
+
+  const handlePlaceSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setPlaceSearch(val);
+    if (placeId) setPlaceId(""); // Limpa o ID se o usuário voltar a digitar
+    setShowPlaceDropdown(val.length >= 3);
+  };
+
+  const selectPlace = (p: Place) => {
+    setPlaceId(p.id);
+    setPlaceSearch(p.name);
+    setShowPlaceDropdown(false);
+  };
+
+  const handlePlaceKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Tab" && showPlaceDropdown && filteredPlaces.length > 0) {
+      e.preventDefault();
+      selectPlace(filteredPlaces[0]);
+    } else if (e.key === "Escape") {
+      setShowPlaceDropdown(false);
+    }
+  };
+
+  // Sincronizar com os valores retornados do servidor em caso de erro
+  useEffect(() => {
+    if (state?.values) {
+      if (state.values.placeId) setPlaceId(state.values.placeId);
+      if (state.values.customerId) setCustomerId(state.values.customerId);
+      if (state.values.startDate) setStartDate(state.values.startDate);
+      if (state.values.endDate) setEndDate(state.values.endDate);
+      if (state.values.startTime) setStartTime(state.values.startTime);
+      if (state.values.endTime) setEndTime(state.values.endTime);
+      if (state.values.status) setStatus(state.values.status);
+      if (state.values.paymentStatus) setPaymentStatus(state.values.paymentStatus);
+      if (state.values.amount !== undefined) setAmount((state.values.amount / 100).toFixed(2));
+      if (state.values.notes !== undefined) setNotes(state.values.notes);
+    }
+  }, [state]);
+
+  // Cálculo automático do valor
+  useEffect(() => {
+    if (!isMounted.current) {
+      isMounted.current = true;
+      return;
+    }
+
+    if (!placeId || !startDate || !startTime || !endTime) return;
+    
+    const place = places.find(p => p.id === placeId);
+    if (!place) return;
+
+    const start = new Date(`${startDate}T12:00:00Z`);
+    const end = endDate ? new Date(`${endDate}T12:00:00Z`) : start;
+    const daysDiff = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+
+    if (place.priceType === "DAILY") {
+      const total = (place.price / 100) * daysDiff;
+      setAmount(total.toFixed(2));
+    } else {
+      // HOURLY
+      const [startH, startM] = startTime.split(':').map(Number);
+      const [endH, endM] = endTime.split(':').map(Number);
+      
+      const hoursDiff = (endH + endM / 60) - (startH + startM / 60);
+      
+      let totalHours = (daysDiff - 1) * 24 + hoursDiff;
+      if (totalHours < 0) totalHours = 0;
+
+      const total = (place.price / 100) * totalHours;
+      setAmount(total.toFixed(2));
+    }
+  }, [placeId, startDate, endDate, startTime, endTime, places]);
 
   return (
     <form action={formAction} className="flex flex-col flex-1 min-h-0">
@@ -44,57 +198,110 @@ export default function ReservationForm({ action, submitLabel, places, customers
               </p>
             )}
 
-            <div className="flex flex-col gap-1">
-              <label htmlFor="customerId" className="text-sm font-medium text-gray-700">
+            <div className="flex flex-col gap-1 relative">
+              <label htmlFor="customerSearch" className="text-sm font-medium text-gray-700">
                 Cliente *
               </label>
-              <select
-                id="customerId"
-                name="customerId"
-                required
-                defaultValue={defaultValues.customerId || ""}
-                className="rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
-              >
-                <option value="" disabled>Selecione um cliente</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
-                ))}
-              </select>
+              <input type="hidden" name="customerId" value={customerId} />
+              <input
+                id="customerSearch"
+                type="text"
+                autoComplete="off"
+                required={!customerId}
+                value={customerSearch}
+                onChange={handleCustomerSearchChange}
+                onKeyDown={handleCustomerKeyDown}
+                onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 150)}
+                onFocus={() => { if (customerSearch.length >= 3) setShowCustomerDropdown(true); }}
+                placeholder="Digite o nome ou telefone..."
+                className={`rounded border px-3 py-2 text-sm outline-none focus:ring-1 ${!customerId && customerSearch.length > 0 ? "border-yellow-400 focus:border-yellow-500 focus:ring-yellow-500" : "border-gray-300 focus:border-gray-500 focus:ring-gray-500"}`}
+              />
+              {showCustomerDropdown && (
+                <div className="absolute top-[66px] left-0 w-full bg-white border border-gray-200 rounded-md shadow-lg z-50 overflow-hidden">
+                  {filteredCustomers.length > 0 ? (
+                    <ul className="max-h-48 overflow-y-auto">
+                      {filteredCustomers.map((c, i) => (
+                        <li 
+                          key={c.id} 
+                          onMouseDown={(e) => { e.preventDefault(); selectCustomer(c); }}
+                          className={`px-3 py-2 text-sm cursor-pointer hover:bg-gray-100 ${i === 0 ? "bg-gray-50" : ""}`}
+                        >
+                          <div className="font-medium text-gray-900">{c.name}</div>
+                          <div className="text-xs text-gray-500">{c.phone}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="px-3 py-3 text-sm text-gray-500 text-center">Nenhum cliente encontrado.</div>
+                  )}
+                </div>
+              )}
               {state?.fieldErrors?.customerId && <p className="text-xs text-red-600">{state.fieldErrors.customerId}</p>}
+              {!customerId && customerSearch.length > 0 && !showCustomerDropdown && (
+                <p className="text-xs text-yellow-600">Selecione um cliente da lista.</p>
+              )}
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label htmlFor="placeId" className="text-sm font-medium text-gray-700">
+            <div className="flex flex-col gap-1 relative">
+              <label htmlFor="placeSearch" className="text-sm font-medium text-gray-700">
                 Local *
               </label>
-              <select
-                id="placeId"
-                name="placeId"
-                required
-                defaultValue={defaultValues.placeId || ""}
-                className="rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
-              >
-                <option value="" disabled>Selecione um local</option>
-                {places.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
+              <input type="hidden" name="placeId" value={placeId} />
+              <input
+                id="placeSearch"
+                type="text"
+                autoComplete="off"
+                required={!placeId}
+                value={placeSearch}
+                onChange={handlePlaceSearchChange}
+                onKeyDown={handlePlaceKeyDown}
+                onBlur={() => setTimeout(() => setShowPlaceDropdown(false), 150)}
+                onFocus={() => { if (placeSearch.length >= 3) setShowPlaceDropdown(true); }}
+                placeholder="Digite o nome do local..."
+                className={`rounded border px-3 py-2 text-sm outline-none focus:ring-1 ${!placeId && placeSearch.length > 0 ? "border-yellow-400 focus:border-yellow-500 focus:ring-yellow-500" : "border-gray-300 focus:border-gray-500 focus:ring-gray-500"}`}
+              />
+              {showPlaceDropdown && (
+                <div className="absolute top-[66px] left-0 w-full bg-white border border-gray-200 rounded-md shadow-lg z-50 overflow-hidden">
+                  {filteredPlaces.length > 0 ? (
+                    <ul className="max-h-48 overflow-y-auto">
+                      {filteredPlaces.map((p, i) => (
+                        <li 
+                          key={p.id} 
+                          onMouseDown={(e) => { e.preventDefault(); selectPlace(p); }}
+                          className={`px-3 py-2 text-sm cursor-pointer hover:bg-gray-100 ${i === 0 ? "bg-gray-50" : ""}`}
+                        >
+                          <div className="font-medium text-gray-900">{p.name}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="px-3 py-3 text-sm text-gray-500 text-center">Nenhum local encontrado.</div>
+                  )}
+                </div>
+              )}
               {state?.fieldErrors?.placeId && <p className="text-xs text-red-600">{state.fieldErrors.placeId}</p>}
+              {!placeId && placeSearch.length > 0 && !showPlaceDropdown && (
+                <p className="text-xs text-yellow-600">Selecione um local da lista.</p>
+              )}
             </div>
 
             <div className="flex flex-col gap-1">
-              <label htmlFor="date" className="text-sm font-medium text-gray-700">
-                Data da Reserva *
+              <label className="text-sm font-medium text-gray-700">
+                Período da Reserva *
               </label>
-              <input
-                id="date"
-                name="date"
-                type="date"
-                required
-                defaultValue={defaultValues.date}
-                className="rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
+              <DateRangePicker 
+                initialStartDate={startDate}
+                initialEndDate={endDate}
+                onRangeChange={(start, end) => {
+                  setStartDate(start);
+                  setEndDate(end);
+                }}
               />
-              {state?.fieldErrors?.date && <p className="text-xs text-red-600">{state.fieldErrors.date}</p>}
+              {(state?.fieldErrors?.startDate || state?.fieldErrors?.endDate) && (
+                <p className="text-xs text-red-600">
+                  {state.fieldErrors.startDate || state.fieldErrors.endDate}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -102,14 +309,17 @@ export default function ReservationForm({ action, submitLabel, places, customers
                 <label htmlFor="startTime" className="text-sm font-medium text-gray-700">
                   Entrada *
                 </label>
-                <input
+                <select
                   id="startTime"
                   name="startTime"
-                  type="time"
                   required
-                  defaultValue={defaultValues.startTime}
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
                   className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
-                />
+                >
+                  <option value="" disabled>--:--</option>
+                  {timeOptions.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
                 {state?.fieldErrors?.startTime && <p className="text-xs text-red-600">{state.fieldErrors.startTime}</p>}
               </div>
 
@@ -117,14 +327,17 @@ export default function ReservationForm({ action, submitLabel, places, customers
                 <label htmlFor="endTime" className="text-sm font-medium text-gray-700">
                   Saída *
                 </label>
-                <input
+                <select
                   id="endTime"
                   name="endTime"
-                  type="time"
                   required
-                  defaultValue={defaultValues.endTime}
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
                   className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
-                />
+                >
+                  <option value="" disabled>--:--</option>
+                  {timeOptions.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
                 {state?.fieldErrors?.endTime && <p className="text-xs text-red-600">{state.fieldErrors.endTime}</p>}
               </div>
             </div>
@@ -144,7 +357,8 @@ export default function ReservationForm({ action, submitLabel, places, customers
                   required
                   step="0.01"
                   min="0"
-                  defaultValue={defaultAmount}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
                   className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
                 />
@@ -158,7 +372,8 @@ export default function ReservationForm({ action, submitLabel, places, customers
                 <select
                   id="status"
                   name="status"
-                  defaultValue={defaultValues.status ?? "PENDENTE"}
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
                   className="rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
                 >
                   <option value="PENDENTE">Pendente</option>
@@ -175,7 +390,8 @@ export default function ReservationForm({ action, submitLabel, places, customers
                 <select
                   id="paymentStatus"
                   name="paymentStatus"
-                  defaultValue={defaultValues.paymentStatus ?? "PENDENTE"}
+                  value={paymentStatus}
+                  onChange={(e) => setPaymentStatus(e.target.value)}
                   className="rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
                 >
                   <option value="PENDENTE">Pendente</option>
@@ -193,7 +409,8 @@ export default function ReservationForm({ action, submitLabel, places, customers
               <textarea
                 id="notes"
                 name="notes"
-                defaultValue={defaultValues.notes || ""}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
                 placeholder="Detalhes extras da reserva, pedidos do cliente, etc..."
                 className="flex-1 w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500 resize-none min-h-[150px]"
               />

@@ -1,7 +1,9 @@
 import { createPlaceAction } from "@/lib/admin/place-actions";
+import { ownerRepository } from "@/lib/db/repositories/owner.repository";
 import PlaceForm from "../_components/place-form";
 
-export default function NewPlacePage() {
+export default async function NewPlacePage() {
+  const owners = await ownerRepository.findAll();
   return (
     <div className="w-full h-screen p-8 flex flex-col overflow-hidden">
       <div className="mb-6 shrink-0">
@@ -12,7 +14,7 @@ export default function NewPlacePage() {
       </div>
 
       <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm flex flex-col flex-1 min-h-0">
-        <PlaceForm action={createPlaceAction} submitLabel="Cadastrar local" />
+        <PlaceForm action={createPlaceAction} submitLabel="Cadastrar local" owners={owners} />
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { sql, eq, and, gte } from "drizzle-orm";
+import { sql, eq, and, gte, isNull } from "drizzle-orm";
 import { places, customers, reservations } from "@/lib/db/schema";
 import type { ReservationWithDetails } from "./reservation.repository";
 
@@ -8,11 +8,12 @@ export const dashboardRepository = {
     const [placesRes] = await db
       .select({ count: sql<number>`count(*)` })
       .from(places)
-      .where(eq(places.active, true));
+      .where(and(eq(places.active, true), isNull(places.deletedAt)));
       
     const [customersRes] = await db
       .select({ count: sql<number>`count(*)` })
-      .from(customers);
+      .from(customers)
+      .where(isNull(customers.deletedAt));
       
     // Pegar o primeiro dia do mês atual no formato YYYY-MM-DD
     const now = new Date();
@@ -28,8 +29,9 @@ export const dashboardRepository = {
       .from(reservations)
       .where(
         and(
-          gte(reservations.date, startOfMonth),
-          sql`${reservations.status} != 'CANCELADA'`
+          gte(reservations.endDate, startOfMonth),
+          sql`${reservations.status} != 'CANCELADA'`,
+          isNull(reservations.deletedAt)
         )
       );
 
@@ -56,11 +58,14 @@ export const dashboardRepository = {
       .innerJoin(customers, eq(reservations.customerId, customers.id))
       .where(
         and(
-          gte(reservations.date, today),
-          sql`${reservations.status} != 'CANCELADA'`
+          gte(reservations.endDate, today),
+          sql`${reservations.status} != 'CANCELADA'`,
+          isNull(reservations.deletedAt),
+          isNull(places.deletedAt),
+          isNull(customers.deletedAt)
         )
       )
-      .orderBy(reservations.date, reservations.startTime)
+      .orderBy(reservations.startDate, reservations.startTime)
       .limit(6);
 
     return result.map(row => ({

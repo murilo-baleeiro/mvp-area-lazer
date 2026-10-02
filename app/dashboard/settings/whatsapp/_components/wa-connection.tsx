@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import * as Icons from "lucide-react";
 import Image from "next/image";
 
@@ -11,6 +12,7 @@ type WaStatus = {
 };
 
 export default function WaConnection() {
+  const router = useRouter();
   const [status, setStatus] = useState<WaStatus | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -18,6 +20,11 @@ export default function WaConnection() {
     try {
       const res = await fetch("/api/whatsapp/status");
       const data = await res.json();
+
+      if (status && !status.isConnected && data.isConnected) {
+        router.refresh();
+      }
+
       setStatus(data);
     } catch (error) {
       console.error(error);
@@ -52,9 +59,24 @@ export default function WaConnection() {
           <Icons.Check className="w-8 h-8 text-green-600" />
         </div>
         <h2 className="text-lg font-semibold text-gray-900">WhatsApp Conectado!</h2>
-        <p className="mt-2 text-sm text-gray-500 max-w-sm">
+        <p className="mt-2 text-sm text-gray-500 max-w-sm mb-6">
           O número principal já está vinculado. A plataforma está escutando novas mensagens e as respostas automáticas estão ativadas.
         </p>
+
+        <button
+          onClick={async () => {
+            setLoading(true);
+            const { disconnectWhatsAppAction } = await import("@/lib/admin/whatsapp-actions");
+            await disconnectWhatsAppAction();
+            setStatus({ isConnected: false, isInitializing: true, qrCodeUrl: null });
+            router.refresh(); // Força a atualização do layout lateral
+            setLoading(false);
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-red-200 text-red-600 rounded-lg hover:bg-red-50 hover:border-red-300 transition-colors shadow-sm text-sm font-medium"
+        >
+          <Icons.LogOut className="w-4 h-4" />
+          Desconectar WhatsApp
+        </button>
       </div>
     );
   }

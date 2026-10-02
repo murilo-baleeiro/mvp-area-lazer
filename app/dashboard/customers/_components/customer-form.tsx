@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState, useEffect } from "react";
 import Link from "next/link";
 import * as Icons from "lucide-react";
 
@@ -16,8 +16,55 @@ type Props = {
   };
 };
 
+function maskPhone(value: string) {
+  let v = value.replace(/\D/g, '');
+  if (v.length > 11) v = v.substring(0, 11);
+  if (v.length <= 10) {
+    v = v.replace(/(\d{2})(\d)/, '($1) $2');
+    v = v.replace(/(\d{4})(\d)/, '$1-$2');
+  } else {
+    v = v.replace(/(\d{2})(\d)/, '($1) $2');
+    v = v.replace(/(\d{5})(\d)/, '$1-$2');
+  }
+  return v;
+}
+
+function maskDocument(value: string) {
+  let v = value.replace(/\D/g, '');
+  if (v.length > 14) v = v.substring(0, 14);
+  if (v.length <= 11) {
+    v = v.replace(/(\d{3})(\d)/, '$1.$2');
+    v = v.replace(/(\d{3})(\d)/, '$1.$2');
+    v = v.replace(/(\d{3})(\d{1,2})/, '$1-$2');
+  } else {
+    v = v.replace(/(\d{2})(\d)/, '$1.$2');
+    v = v.replace(/(\d{3})(\d)/, '$1.$2');
+    v = v.replace(/(\d{3})(\d)/, '$1/$2');
+    v = v.replace(/(\d{4})(\d)/, '$1-$2');
+  }
+  return v;
+}
+
 export default function CustomerForm({ action, submitLabel, defaultValues = {} }: Props) {
   const [state, formAction, pending] = useActionState(action, null);
+
+  const [phoneValue, setPhoneValue] = useState("");
+  const [documentValue, setDocumentValue] = useState("");
+
+  useEffect(() => {
+    const p = state?.values?.phone ?? defaultValues.phone;
+    const d = state?.values?.document ?? defaultValues.document;
+    if (p) setPhoneValue(maskPhone(p));
+    if (d) setDocumentValue(maskDocument(d));
+  }, [state?.values?.phone, state?.values?.document, defaultValues.phone, defaultValues.document]);
+
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setPhoneValue(maskPhone(e.target.value));
+  };
+
+  const handleDocumentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setDocumentValue(maskDocument(e.target.value));
+  };
 
   return (
     <form action={formAction} className="flex flex-col flex-1 min-h-0">
@@ -45,7 +92,7 @@ export default function CustomerForm({ action, submitLabel, defaultValues = {} }
                   name="name"
                   type="text"
                   required
-                  defaultValue={defaultValues.name}
+                  defaultValue={state?.values?.name ?? defaultValues.name}
                   placeholder="Nome completo"
                   className="w-full rounded border border-gray-300 pl-10 pr-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
                 />
@@ -66,7 +113,8 @@ export default function CustomerForm({ action, submitLabel, defaultValues = {} }
                   name="phone"
                   type="text"
                   required
-                  defaultValue={defaultValues.phone}
+                  value={phoneValue}
+                  onChange={handlePhoneChange}
                   placeholder="(00) 00000-0000"
                   className="w-full rounded border border-gray-300 pl-10 pr-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
                 />
@@ -86,7 +134,7 @@ export default function CustomerForm({ action, submitLabel, defaultValues = {} }
                   id="email"
                   name="email"
                   type="email"
-                  defaultValue={defaultValues.email || ""}
+                  defaultValue={state?.values?.email ?? defaultValues.email ?? ""}
                   placeholder="cliente@email.com"
                   className="w-full rounded border border-gray-300 pl-10 pr-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
                 />
@@ -105,7 +153,8 @@ export default function CustomerForm({ action, submitLabel, defaultValues = {} }
                   id="document"
                   name="document"
                   type="text"
-                  defaultValue={defaultValues.document || ""}
+                  value={documentValue}
+                  onChange={handleDocumentChange}
                   placeholder="CPF ou CNPJ"
                   className="w-full rounded border border-gray-300 pl-10 pr-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
                 />
@@ -126,7 +175,7 @@ export default function CustomerForm({ action, submitLabel, defaultValues = {} }
               <textarea
                 id="notes"
                 name="notes"
-                defaultValue={defaultValues.notes || ""}
+                defaultValue={state?.values?.notes ?? defaultValues.notes ?? ""}
                 placeholder="Ex: Cliente tem preferência por locações aos finais de semana e busca locais com churrasqueira grande..."
                 className="flex-1 w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500 resize-none min-h-[150px]"
               />

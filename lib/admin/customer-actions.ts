@@ -13,6 +13,13 @@ export type CustomerFormState = {
     email?: string;
     document?: string;
   };
+  values?: {
+    name?: string;
+    phone?: string;
+    email?: string;
+    document?: string;
+    notes?: string;
+  };
 } | null;
 
 export async function createCustomerAction(_prev: CustomerFormState, formData: FormData): Promise<CustomerFormState> {
@@ -24,11 +31,13 @@ export async function createCustomerAction(_prev: CustomerFormState, formData: F
   const document = (formData.get("document") as string)?.trim() || null;
   const notes = (formData.get("notes") as string)?.trim() || null;
 
+  const values = { name, phone, email: email || "", document: document || "", notes: notes || "" };
+
   const fieldErrors: NonNullable<CustomerFormState>["fieldErrors"] = {};
   if (!name) fieldErrors.name = "Nome do cliente é obrigatório.";
   if (!phone) fieldErrors.phone = "Telefone (WhatsApp) é obrigatório.";
 
-  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors, values };
 
   try {
     await customerRepository.create({
@@ -38,8 +47,11 @@ export async function createCustomerAction(_prev: CustomerFormState, formData: F
       document,
       notes,
     });
-  } catch (error) {
-    return { error: "Erro ao cadastrar cliente." };
+  } catch (error: any) {
+    if (error?.message?.includes("UNIQUE constraint failed") && error?.message?.includes("phone")) {
+      return { error: "Já existe um cliente cadastrado com este telefone.", values };
+    }
+    return { error: "Erro ao cadastrar cliente: " + (error?.message || "Erro desconhecido"), values };
   }
 
   revalidatePath("/dashboard/customers");
@@ -55,11 +67,13 @@ export async function updateCustomerAction(id: string, _prev: CustomerFormState,
   const document = (formData.get("document") as string)?.trim() || null;
   const notes = (formData.get("notes") as string)?.trim() || null;
 
+  const values = { name, phone, email: email || "", document: document || "", notes: notes || "" };
+
   const fieldErrors: NonNullable<CustomerFormState>["fieldErrors"] = {};
   if (!name) fieldErrors.name = "Nome do cliente é obrigatório.";
   if (!phone) fieldErrors.phone = "Telefone (WhatsApp) é obrigatório.";
 
-  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors, values };
 
   try {
     await customerRepository.update(id, {
@@ -69,8 +83,11 @@ export async function updateCustomerAction(id: string, _prev: CustomerFormState,
       document,
       notes,
     });
-  } catch (error) {
-    return { error: "Erro ao atualizar cliente." };
+  } catch (error: any) {
+    if (error?.message?.includes("UNIQUE constraint failed") && error?.message?.includes("phone")) {
+      return { error: "Já existe outro cliente cadastrado com este telefone.", values };
+    }
+    return { error: "Erro ao atualizar cliente: " + (error?.message || "Erro desconhecido"), values };
   }
 
   revalidatePath("/dashboard/customers");

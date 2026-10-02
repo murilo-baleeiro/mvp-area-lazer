@@ -1,7 +1,10 @@
 import { createCustomerAction } from "@/lib/admin/customer-actions";
 import CustomerForm from "../_components/customer-form";
+import { requirePermission } from "@/lib/auth/guards";
 
-export default function NewCustomerPage() {
+export default async function NewCustomerPage() {
+  await requirePermission("CLIENTES_GERENCIAR");
+
   return (
     <div className="w-full h-screen p-8 flex flex-col overflow-hidden">
       <div className="mb-6 shrink-0">

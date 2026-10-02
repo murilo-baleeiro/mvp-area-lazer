@@ -145,8 +145,10 @@ export default async function DashboardPage(props: { searchParams: Promise<{ mon
             ) : (
               <div className="flex flex-col gap-3 pb-2">
                 {upcoming.map((res) => {
-                  const dateObj = new Date(`${res.date}T12:00:00Z`);
-                  const isToday = res.date === new Date().toISOString().split("T")[0];
+                  const startObj = new Date(`${res.startDate}T12:00:00Z`);
+                  const todayDate = new Date();
+                  const todayStr = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, "0")}-${String(todayDate.getDate()).padStart(2, "0")}`;
+                  const isToday = res.startDate === todayStr || (todayStr >= res.startDate && todayStr <= res.endDate);
                   
                   return (
                     <Link
@@ -161,9 +163,9 @@ export default async function DashboardPage(props: { searchParams: Promise<{ mon
                       )}
                       <div className="p-4 flex flex-col">
                         <div className="flex items-center gap-3">
-                          <div className="flex flex-col items-center justify-center w-12 h-12 bg-indigo-50 text-indigo-700 rounded-lg shrink-0">
-                            <span className="text-xs font-semibold uppercase">{dateObj.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}</span>
-                            <span className="text-lg font-bold leading-none">{dateObj.getDate()}</span>
+                          <div className="flex flex-col items-center justify-center min-w-[3rem] px-2 h-12 bg-indigo-50 text-indigo-700 rounded-lg shrink-0">
+                            <span className="text-xs font-semibold uppercase">{startObj.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}</span>
+                            <span className="text-lg font-bold leading-none">{startObj.getDate()}</span>
                           </div>
                           <div className="flex-1 min-w-0">
                             <h4 className="text-sm font-semibold text-gray-900 truncate">

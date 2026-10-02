@@ -1,12 +1,15 @@
 import WaConnection from "./_components/wa-connection";
 import { db } from "@/lib/db";
 import { autoReplies } from "@/lib/db/schema";
-import { desc } from "drizzle-orm";
+import { desc, isNull } from "drizzle-orm";
 import { createAutoReplyAction, deleteAutoReplyAction, toggleAutoReplyAction } from "@/lib/admin/whatsapp-actions";
 import * as Icons from "lucide-react";
 
 export default async function WhatsAppSettingsPage() {
-  const rules = await db.select().from(autoReplies).orderBy(desc(autoReplies.createdAt));
+  const { requireAdmin } = await import("@/lib/auth/guards");
+  await requireAdmin();
+
+  const rules = await db.select().from(autoReplies).where(isNull(autoReplies.deletedAt)).orderBy(desc(autoReplies.createdAt));
 
   return (
     <div className="p-8 h-full flex flex-col overflow-y-auto">
@@ -26,16 +29,16 @@ export default async function WhatsAppSettingsPage() {
         {/* Painel Direito: Regras Automáticas */}
         <div className="rounded-lg border border-gray-200 bg-white p-8 shadow-sm flex flex-col">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Respostas Automáticas (Bot)</h2>
-          
+
           <form action={createAutoReplyAction} className="bg-gray-50 p-4 rounded-lg border border-gray-100 mb-6 flex flex-col gap-3">
             <h3 className="text-sm font-medium text-gray-700">Nova Regra de Resposta</h3>
-            
+
             <div className="flex flex-col gap-1">
               <label htmlFor="keyword" className="text-xs font-medium text-gray-500">Se o cliente enviar a palavra-chave:</label>
-              <input 
-                type="text" 
-                id="keyword" 
-                name="keyword" 
+              <input
+                type="text"
+                id="keyword"
+                name="keyword"
                 placeholder="Ex: valor, endereço, orcamento"
                 required
                 className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500"
@@ -44,9 +47,9 @@ export default async function WhatsAppSettingsPage() {
 
             <div className="flex flex-col gap-1">
               <label htmlFor="response" className="text-xs font-medium text-gray-500">Responder automaticamente com:</label>
-              <textarea 
-                id="response" 
-                name="response" 
+              <textarea
+                id="response"
+                name="response"
                 placeholder="Ex: Nossas locações começam a partir de R$ 500,00..."
                 required
                 className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500 resize-none h-20"
@@ -61,7 +64,7 @@ export default async function WhatsAppSettingsPage() {
           <h3 className="text-sm font-medium text-gray-900 mb-3">Regras Ativas</h3>
           {rules.length === 0 ? (
             <p className="text-sm text-gray-500 text-center py-4">
-              Nenhuma regra configurada. O sistema responderá apenas com a saudação padrão.
+              Nenhuma regra configurada.
             </p>
           ) : (
             <ul className="divide-y divide-gray-100">
@@ -76,11 +79,11 @@ export default async function WhatsAppSettingsPage() {
                       {rule.response}
                     </p>
                   </div>
-                  
+
                   <div className="flex items-center gap-2 shrink-0 pt-1">
                     <form action={toggleAutoReplyAction.bind(null, rule.id, rule.active)}>
-                      <button 
-                        type="submit" 
+                      <button
+                        type="submit"
                         title={rule.active ? "Desativar regra" : "Ativar regra"}
                         className={`w-8 h-8 flex items-center justify-center rounded-full transition-colors ${rule.active ? 'text-green-600 bg-green-50 hover:bg-green-100' : 'text-gray-400 bg-gray-100 hover:bg-gray-200'}`}
                       >

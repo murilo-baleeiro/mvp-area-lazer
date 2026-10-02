@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { userRepository } from "@/lib/db/repositories/user.repository";
-import { groupRepository } from "@/lib/db/repositories/group.repository";
 import { updateUserAction } from "@/lib/admin/user-actions";
 import UserForm from "../_components/user-form";
 
@@ -11,11 +10,7 @@ type Props = { params: Promise<{ id: string }> };
 
 export default async function EditUserPage({ params }: Props) {
   const { id } = await params;
-  const [user, groups, groupIds] = await Promise.all([
-    userRepository.findById(id),
-    groupRepository.findAll(),
-    groupRepository.getUserGroupIds(id),
-  ]);
+  const user = await userRepository.findById(id);
 
   if (!user) notFound();
 
@@ -23,19 +18,17 @@ export default async function EditUserPage({ params }: Props) {
   const updateAction = updateUserAction.bind(null, id);
 
   return (
-    <div className="w-full h-screen p-8 flex flex-col overflow-hidden">
-      <div className="mb-6 shrink-0">
+    <div className="p-8 max-w-lg">
+      <div className="mb-6">
         <h1 className="text-xl font-semibold text-gray-900">Editar usuário</h1>
         <p className="mt-1 text-sm text-gray-500">
           Editando: <strong>{user.name}</strong>
         </p>
       </div>
 
-      <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm flex flex-col flex-1 min-h-0">
+      <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
         <UserForm
           action={updateAction}
-          groups={groups}
-          defaultGroupIds={groupIds}
           submitLabel="Salvar alterações"
           showActive
           defaultValues={{
@@ -49,4 +42,3 @@ export default async function EditUserPage({ params }: Props) {
     </div>
   );
 }
-

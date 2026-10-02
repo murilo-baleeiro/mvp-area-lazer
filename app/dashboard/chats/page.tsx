@@ -1,11 +1,18 @@
 import { db } from "@/lib/db";
-import { chats } from "@/lib/db/schema";
-import { desc } from "drizzle-orm";
+import { chats, customers } from "@/lib/db/schema";
+import { desc, eq } from "drizzle-orm";
 import * as Icons from "lucide-react";
 import Link from "next/link";
+import { requirePermission } from "@/lib/auth/guards";
 
 export default async function ChatsIndexPage() {
-  const chatList = await db.select().from(chats).orderBy(desc(chats.lastMessageAt));
+  await requirePermission("ATENDIMENTOS_VER");
+
+  const chatListRaw = await db
+    .select({ chat: chats, customerDeletedAt: customers.deletedAt })
+    .from(chats)
+    .leftJoin(customers, eq(chats.phone, customers.phone))
+    .orderBy(desc(chats.lastMessageAt));
 
   return (
     <div className="flex h-screen bg-white">
@@ -19,27 +26,33 @@ export default async function ChatsIndexPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {chatList.length === 0 ? (
+          {chatListRaw.length === 0 ? (
             <div className="p-8 text-center text-sm text-gray-500">
               Nenhuma conversa registrada ainda.
             </div>
           ) : (
             <ul className="divide-y divide-gray-100">
-              {chatList.map((chat) => (
-                <li key={chat.id}>
-                  <Link href={`/dashboard/chats/${chat.id}`} className="block p-4 hover:bg-gray-50 transition-colors">
-                    <div className="flex justify-between items-start mb-1">
-                      <span className="font-medium text-gray-900 truncate pr-4">{chat.name || chat.phone}</span>
-                      {chat.unreadCount > 0 && (
-                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-green-500 text-white text-[10px] font-bold shrink-0">
-                          {chat.unreadCount}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm text-gray-500 truncate">{chat.lastMessage}</p>
-                  </Link>
-                </li>
-              ))}
+              {chatListRaw.map(({ chat, customerDeletedAt }) => {
+                const isDeleted = customerDeletedAt !== null;
+                return (
+                  <li key={chat.id}>
+                    <Link href={`/dashboard/chats/${chat.id}`} className={`block p-4 hover:bg-gray-50 transition-colors ${isDeleted ? 'opacity-60 grayscale' : ''}`}>
+                      <div className="flex justify-between items-start mb-1">
+                        <div className="flex items-center gap-2 pr-4 truncate">
+                          <span className="font-medium text-gray-900 truncate">{chat.name || chat.phone}</span>
+                          {isDeleted && <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-200 text-gray-500 font-medium shrink-0">Apagado</span>}
+                        </div>
+                        {chat.unreadCount > 0 && (
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-green-500 text-white text-[10px] font-bold shrink-0">
+                            {chat.unreadCount}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-gray-500 truncate">{chat.lastMessage}</p>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

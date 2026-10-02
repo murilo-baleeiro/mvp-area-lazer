@@ -11,8 +11,8 @@ import crypto from "crypto";
 const sqlite = new Database(path.join(process.cwd(), "data/dev.db"));
 const db = drizzle(sqlite, { schema });
 
-async function updateState(qrUrl: string | null, isConnected: boolean) {
-  const stateStr = JSON.stringify({ qrCodeUrl: qrUrl, isConnected, isInitializing: false });
+async function updateState(qrUrl: string | null, isConnected: boolean, isInitializing: boolean = true) {
+  const stateStr = JSON.stringify({ qrCodeUrl: qrUrl, isConnected, isInitializing });
   const existing = await db.select().from(schema.systemSettings).where(eq(schema.systemSettings.key, "wa_state"));
   if (existing.length === 0) {
     await db.insert(schema.systemSettings).values({ key: "wa_state", value: stateStr });
@@ -47,17 +47,17 @@ async function run() {
   client.on("qr", async (qr) => {
     console.log("[WhatsApp Service] QR Code recebido!");
     const url = await QRCode.toDataURL(qr);
-    await updateState(url, false);
+    await updateState(url, false, false);
   });
 
   client.on("ready", async () => {
     console.log("[WhatsApp Service] Cliente pronto e conectado!");
-    await updateState(null, true);
+    await updateState(null, true, false);
   });
 
   client.on("disconnected", async (reason) => {
     console.log("[WhatsApp Service] Cliente desconectado!", reason);
-    await updateState(null, false);
+    await updateState(null, false, false);
   });
 
   client.on("message", async (msg) => {
@@ -65,10 +65,29 @@ async function run() {
 
     try {
       const chatId = msg.from;
-      const phone = chatId.split("@")[0];
+      const contact = await msg.getContact();
+      const phone = contact.id?.user || contact.number || chatId.split("@")[0];
 
-      // Extração bruta segura (ignora funções vulneráveis a layout do WWebJS)
-      const contactName = (msg as any)._data?.notifyName || phone;
+      // Extração bruta segura e usando fallback do getContact()
+      const contactName = contact.pushname || contact.name || (msg as any)._data?.notifyName || phone;
+
+      // --- Início: Tratativa de Regra de Negócio de Clientes ---
+      const existingCustomer = await db.select().from(schema.customers).where(eq(schema.customers.phone, phone)).limit(1);
+      
+      let finalName = contactName;
+
+      if (existingCustomer.length > 0) {
+        // Se o cliente já está cadastrado, usamos o nome do cadastro dele na exibição do chat
+        finalName = existingCustomer[0].name;
+      } else {
+        // Se não tem cadastro, cria um automaticamente
+        await db.insert(schema.customers).values({
+          id: crypto.randomUUID(),
+          name: contactName,
+          phone: phone,
+        });
+      }
+      // --- Fim: Tratativa de Regra de Negócio de Clientes ---
 
       const existingChat = await db.select().from(schema.chats).where(eq(schema.chats.id, chatId)).limit(1);
       const now = new Date().toISOString();
@@ -76,7 +95,7 @@ async function run() {
       if (existingChat.length === 0) {
         await db.insert(schema.chats).values({
           id: chatId,
-          name: contactName,
+          name: finalName,
           phone: phone,
           unreadCount: 1,
           lastMessage: msg.body,
@@ -86,7 +105,7 @@ async function run() {
         await db
           .update(schema.chats)
           .set({
-            name: contactName,
+            name: finalName,
             unreadCount: sql`${schema.chats.unreadCount} + 1`,
             lastMessage: msg.body,
             lastMessageAt: now,
@@ -144,6 +163,23 @@ async function run() {
       const stateSetting = await db.select().from(schema.systemSettings).where(eq(schema.systemSettings.key, "wa_state")).limit(1);
       const stateObj = stateSetting.length > 0 && stateSetting[0].value ? JSON.parse(stateSetting[0].value) : null;
       
+      if (stateObj?.command === 'logout') {
+        console.log("[WhatsApp Service] Comando de logout recebido! Desconectando...");
+        try { await client.logout(); } catch(e) {}
+        
+        try {
+          const fs = require('fs');
+          fs.rmSync('./.wwebjs_auth', { recursive: true, force: true });
+        } catch(e) {}
+        
+        await updateState(null, false, true);
+
+        // Força o tsx --watch a reiniciar o processo tocando no próprio arquivo
+        const fs = require('fs');
+        fs.utimesSync(__filename, new Date(), new Date());
+        return;
+      }
+
       if (!stateObj?.isConnected) return;
 
       const pending = await db.select().from(schema.outboundMessages).limit(5);

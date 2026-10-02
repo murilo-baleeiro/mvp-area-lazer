@@ -31,7 +31,10 @@ async function main() {
     return;
   }
 
-  const hashedPassword = await bcrypt.hash("admin", 10);
+  // Custo 12 — mesmo em dev para garantir consistência com produção
+  // ATENÇÃO: troque a senha imediatamente após o primeiro login!
+  const DEFAULT_SEED_PASSWORD = "Admin@12345";
+  const hashedPassword = await bcrypt.hash(DEFAULT_SEED_PASSWORD, 12);
 
   const result = await db
     .insert(users)
@@ -45,8 +48,11 @@ async function main() {
     .returning({ id: users.id });
 
   console.log(`✅ Usuário admin criado com id: ${result[0].id}`);
-  console.log("   Login: admin / Senha: admin");
-  console.log("   ⚠️  Troque a senha em produção!");
+  console.log("   Login: admin");
+  // Senha exibida apenas no seed — NUNCA em produção. Troque imediatamente.
+  console.log(`   Senha inicial: ${DEFAULT_SEED_PASSWORD}`);
+  console.log("   ⚠️  TROQUE A SENHA IMEDIATAMENTE APÓS O PRIMEIRO LOGIN!");
+  console.log("   ⚠️  NUNCA use credenciais de seed em ambiente de produção!");
 
   sqlite.close();
 }

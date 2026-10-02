@@ -1,15 +1,15 @@
-import { eq } from "drizzle-orm";
+import { eq, and, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users, type User, type UserRole } from "@/lib/db/schema";
 
-export type PublicUser = Omit<User, "password">;
+export type PublicUser = Omit<User, "password" | "deletedAt">;
 
 export const userRepository = {
   async findByUsername(username: string): Promise<User | null> {
     const result = await db
       .select()
       .from(users)
-      .where(eq(users.username, username))
+      .where(and(eq(users.username, username), isNull(users.deletedAt)))
       .limit(1);
     return result[0] ?? null;
   },
@@ -26,7 +26,7 @@ export const userRepository = {
         updatedAt: users.updatedAt,
       })
       .from(users)
-      .where(eq(users.id, id))
+      .where(and(eq(users.id, id), isNull(users.deletedAt)))
       .limit(1);
     return result[0] ?? null;
   },
@@ -43,6 +43,7 @@ export const userRepository = {
         updatedAt: users.updatedAt,
       })
       .from(users)
+      .where(isNull(users.deletedAt))
       .orderBy(users.name);
   },
 
@@ -78,8 +79,8 @@ export const userRepository = {
   ): Promise<PublicUser> {
     const result = await db
       .update(users)
-      .set({ ...data, updatedAt: new Date().toISOString() })
-      .where(eq(users.id, id))
+      .set({ ...data, updatedAt: sql`(datetime('now'))` })
+      .where(and(eq(users.id, id), isNull(users.deletedAt)))
       .returning({
         id: users.id,
         username: users.username,
@@ -93,7 +94,7 @@ export const userRepository = {
   },
 
   async delete(id: string): Promise<void> {
-    await db.delete(users).where(eq(users.id, id));
+    await db.update(users).set({ deletedAt: sql`(datetime('now'))` }).where(eq(users.id, id));
   },
 };
 

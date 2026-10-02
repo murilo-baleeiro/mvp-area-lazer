@@ -42,10 +42,10 @@ export default function BotToggle({ initialMode, isWaConnected }: { initialMode:
             <div className={`w-4 h-4 bg-white rounded-full shadow-sm transform transition-transform duration-300 ${initialMode ? "translate-x-5" : "translate-x-0"}`} />
           </div>
         </button>
-        <p className="text-[11px] text-gray-500 leading-relaxed px-1">
+        <p className="text-[11px] text-gray-500 text-center leading-relaxed px-1">
           {initialMode 
             ? "O robô está respondendo novos clientes ativamente." 
-            : "Apenas humanos podem responder. O robô está pausado."}
+            : "Apenas operadores estão atendendo. O robô está pausado."}
         </p>
       </div>
     </div>
