@@ -6,6 +6,9 @@ import { reservationRepository } from "@/lib/db/repositories/reservation.reposit
 import { placeRepository } from "@/lib/db/repositories/place.repository";
 import { requirePermission } from "@/lib/auth/guards";
 import type { Reservation } from "@/lib/db/schema";
+import { db } from "@/lib/db";
+import { owners, customers, outboundMessages } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 export type ReservationFormState = {
   error?: string;
@@ -101,6 +104,47 @@ export async function createReservationAction(_prev: ReservationFormState, formD
       amount,
       notes,
     });
+
+    const customerRecord = await db.select().from(customers).where(eq(customers.id, customerId)).limit(1);
+    const ownerRecord = await db.select().from(owners).where(eq(owners.id, place.ownerId)).limit(1);
+
+    if (ownerRecord.length > 0 && customerRecord.length > 0) {
+      const formatCurrency = (val) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val / 100);
+      const formatDate = (dateStr) => dateStr.split('-').reverse().join('/');
+      
+      const owner = ownerRecord[0];
+      const customer = customerRecord[0];
+
+      const msg = `🎊 *Nova Reserva Realizada!*\n\nOlá ${owner.name}, uma nova locação foi agendada para o seu espaço!\n\n🏡 *Local:* ${place.name}\n👤 *Cliente:* ${customer.name}\n📅 *Data:* ${formatDate(startDate!)} a ${formatDate(endDate!)}\n⏰ *Horário:* ${startTime} às ${endTime}\n💰 *Valor Acordado:* ${formatCurrency(amount)}\n\n🔑 *Atenção:* Por favor, organize a entrega das chaves ou o acesso ao local para o cliente nas datas e horários estipulados.\n\nQualquer dúvida, fale com a equipe!`;
+
+      let cleanPhone = owner.phone.replace(/\D/g, "");
+      if (cleanPhone.length <= 11) {
+          cleanPhone = "55" + cleanPhone;
+      }
+      const finalChatId = cleanPhone + "@c.us";
+
+      await db.insert(outboundMessages).values({
+        chatId: finalChatId,
+        body: msg
+      });
+
+      // Also notify the customer with their reservation confirmation
+      if (customer.phone) {
+        let customerCleanPhone = customer.phone.replace(/\D/g, "");
+        if (customerCleanPhone.length <= 11) {
+          customerCleanPhone = "55" + customerCleanPhone;
+        }
+        const customerChatId = customerCleanPhone + "@c.us";
+
+        const customerMsg = `✅ *Reserva Confirmada!*\n\nOlá ${customer.name}! Passando para confirmar os detalhes da sua reserva conosco:\n\n🏡 *Local:* ${place.name}\n📍 *Endereço:* ${place.address}\n📅 *Data:* ${formatDate(startDate!)} a ${formatDate(endDate!)}\n⏰ *Horário:* ${startTime} às ${endTime}\n💰 *Valor Acordado:* ${formatCurrency(amount)}\n\nQualquer dúvida, estamos à disposição!`;
+
+        await db.insert(outboundMessages).values({
+          chatId: customerChatId,
+          body: customerMsg
+        });
+      }
+    }
+
   } catch (error) {
     return { error: "Erro ao cadastrar reserva.", values };
   }
@@ -202,3 +246,5 @@ export async function deleteReservationAction(id: string) {
   await reservationRepository.delete(id);
   revalidatePath("/dashboard/reservations");
 }
+
+

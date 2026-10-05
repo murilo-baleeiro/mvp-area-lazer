@@ -35,7 +35,10 @@ export default function UserForm({
       {/* Nome */}
       <div className="flex flex-col gap-1">
         <label htmlFor="name" className="text-sm font-medium text-gray-700">
-          Nome completo
+          Nome{" "}
+          <span className="text-xs font-normal">
+            (exibido ao atender clientes)
+          </span>
         </label>
         <input
           id="name"

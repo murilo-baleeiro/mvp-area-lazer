@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
 import * as Icons from "lucide-react";
 
 export type NavItemDef = {
@@ -9,6 +10,7 @@ export type NavItemDef = {
   label: string;
   iconName: string;
   isWhatsapp?: boolean;
+  isWhatsappOwner?: boolean;
   adminOnly?: boolean;
 };
 
@@ -31,13 +33,32 @@ type Props = {
   mainItems: NavItemDef[];
   adminItems: NavItemDef[];
   isWaConnected: boolean;
+  initialTotalUnread?: number;
+  initialGlobalUpdateAt?: string;
 };
 
-  export default function DashboardNav({ mainItems, adminItems, isWaConnected }: Props) {
-    const pathname = usePathname();
+export default function DashboardNav({ mainItems, adminItems, isWaConnected, initialTotalUnread = 0, initialGlobalUpdateAt = "" }: Props) {
+  const pathname = usePathname();
+  const router = useRouter();
 
-    const isActive = (href: string) =>
-      href === "/dashboard" ? pathname === href : pathname.startsWith(href);
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/chats/poll`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.globalUpdateAt !== initialGlobalUpdateAt || data.totalUnread !== initialTotalUnread) {
+            router.refresh();
+          }
+        }
+      } catch (err) {}
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [initialGlobalUpdateAt, initialTotalUnread, router]);
+
+  const isActive = (href: string) =>
+    href === "/dashboard" ? pathname === href : pathname.startsWith(href);
 
     return (
       <nav className="flex-1 px-3 py-4 overflow-y-auto">
@@ -54,7 +75,14 @@ type Props = {
                   ? "text-blue-600"
                   : "text-gray-400 group-hover:text-gray-600";
 
-                if (item.isWhatsapp) {
+                if (item.isWhatsappOwner) {
+                  textClass = isActive(item.href)
+                    ? "text-blue-700 font-medium bg-blue-50"
+                    : "text-blue-600 hover:bg-blue-50 hover:text-blue-700 font-medium";
+                  iconClass = isActive(item.href)
+                    ? "text-blue-600"
+                    : "text-blue-500 group-hover:text-blue-600";
+                } else if (item.isWhatsapp) {
                   textClass = isActive(item.href)
                     ? "text-green-700 font-medium bg-green-50"
                     : "text-green-600 hover:bg-green-50 hover:text-green-700 font-medium";
@@ -70,7 +98,12 @@ type Props = {
                       className={`group flex items-center px-3 py-2 rounded-md text-sm transition-colors ${textClass} ${locked ? "opacity-40 pointer-events-none" : ""}`}
                     >
                       <Icon className={`w-5 h-5 mr-3 shrink-0 transition-colors ${iconClass}`} />
-                      {item.label}
+                      <span className="flex-1">{item.label}</span>
+                      {item.isWhatsapp && initialTotalUnread > 0 && (
+                        <span className="ml-auto bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                          {initialTotalUnread}
+                        </span>
+                      )}
                     </Link>
                   </li>
                 );
@@ -125,3 +158,4 @@ type Props = {
     </nav>
     );
   }
+

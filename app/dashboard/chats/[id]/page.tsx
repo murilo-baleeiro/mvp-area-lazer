@@ -1,14 +1,26 @@
 import { db } from "@/lib/db";
-import { chats, chatMessages, customers } from "@/lib/db/schema";
-import { eq, desc, asc } from "drizzle-orm";
+import { chats, chatMessages, customers, owners } from "@/lib/db/schema";
+import { eq, desc, asc, isNull , and} from "drizzle-orm";
 import * as Icons from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import ChatRealtime from "./_components/chat-realtime";
+import ChatInput from "./_components/chat-input";
 import { requirePermission } from "@/lib/auth/guards";
 
 type Props = { params: Promise<{ id: string }> };
+
+function formatWhatsAppText(text: string) {
+  if (!text) return text;
+  const parts = text.split(/(\*[^\*]+\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <strong key={i} className="font-semibold">{part.slice(1, -1)}</strong>;
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
 
 export default async function ChatDetailPage({ params }: Props) {
   await requirePermission("ATENDIMENTOS_VER");
@@ -63,16 +75,34 @@ export default async function ChatDetailPage({ params }: Props) {
     await db.update(chats).set({ unreadCount: 0 }).where(eq(chats.id, decodedId));
   }
 
-  const chatListRaw = await db
+  function normalizePhone(phone: string | null) {
+    if (!phone) return "";
+    let num = phone.replace(/\D/g, "");
+    if (num.startsWith("55") && num.length > 11) {
+      num = num.substring(2);
+    }
+    return num;
+  }
+
+  const allOwners = await db.select({ phone: owners.phone }).from(owners);
+  const ownerPhones = new Set(allOwners.map(o => normalizePhone(o.phone)));
+
+  const rawChats = await db
     .select({ chat: chats, customerDeletedAt: customers.deletedAt })
     .from(chats)
     .leftJoin(customers, eq(chats.phone, customers.phone))
+    .where(isNull(chats.deletedAt))
     .orderBy(desc(chats.lastMessageAt));
 
+  const chatListRaw = rawChats.filter(c => !ownerPhones.has(normalizePhone(c.chat.phone)));
+
+  const globalUpdateAt = chatListRaw.length > 0 ? chatListRaw[0].chat.lastMessageAt : "";
+  const totalUnread = chatListRaw.reduce((acc, curr) => acc + curr.chat.unreadCount, 0);
+
   return (
-    <div className="flex h-screen bg-white">
+    <div className="flex h-screen bg-white overflow-hidden">
       {/* Lista de Chats (Esquerda) */}
-      <div className="w-1/3 border-r border-gray-200 flex flex-col h-full bg-gray-50/30">
+      <div className="w-[350px] shrink-0 border-r border-gray-200 flex flex-col h-full bg-gray-50/30">
         <div className="p-4 border-b border-gray-200 bg-white flex items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-900">Atendimentos</h2>
           <Link href="/dashboard/settings/whatsapp" className="text-gray-400 hover:text-gray-600 transition-colors" title="Configurar WhatsApp">
@@ -105,7 +135,7 @@ export default async function ChatDetailPage({ params }: Props) {
                       )}
                     </div>
                     <p className={`text-sm truncate ${isActive ? 'text-indigo-700' : 'text-gray-500'}`}>
-                      {c.lastMessage}
+                      {formatWhatsAppText(c.lastMessage || "")}
                     </p>
                   </Link>
                 </li>
@@ -161,7 +191,7 @@ export default async function ChatDetailPage({ params }: Props) {
             return (
               <div key={msg.id} className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'} ${msg.isPending ? 'opacity-60' : ''}`}>
                 <div className={`max-w-[70%] rounded-lg px-4 py-2 shadow-sm ${msg.fromMe ? 'bg-[#D9FDD3] text-gray-900 rounded-tr-none' : 'bg-white text-gray-900 rounded-tl-none'}`}>
-                  <p className="text-sm wrap-break-word whitespace-pre-wrap">{msg.body}</p>
+                  <p className="text-sm wrap-break-word whitespace-pre-wrap">{formatWhatsAppText(msg.body)}</p>
                   <div className="flex items-center justify-end gap-1 mt-1 ml-2">
                     <span className="text-[10px] text-gray-500">{time}</span>
                     {msg.isPending && <Icons.Clock className="w-3 h-3 text-gray-400" />}
@@ -176,28 +206,10 @@ export default async function ChatDetailPage({ params }: Props) {
 
         {/* Input Manual */}
         <div className="p-4 bg-[#F0F2F5] shrink-0">
-          <form
-            action={async (formData) => {
-              "use server";
-              const { sendChatMessageAction } = await import("@/lib/admin/whatsapp-actions");
-              await sendChatMessageAction(decodedId, formData);
-            }}
-            className="flex gap-2 items-center"
-          >
-            <input
-              type="text"
-              name="body"
-              placeholder="Digite uma mensagem..."
-              required
-              autoComplete="off"
-              className="flex-1 bg-white rounded-lg px-4 py-3 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-green-500"
-            />
-            <button type="submit" className="w-12 h-12 rounded-full bg-[#00A884] hover:bg-[#008f6f] transition-colors flex items-center justify-center text-white shrink-0">
-              <Icons.Send className="w-5 h-5 ml-1" />
-            </button>
-          </form>
+          <ChatInput chatId={decodedId} />
         </div>
       </div>
     </div>
   );
 }
+

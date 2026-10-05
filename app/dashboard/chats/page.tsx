@@ -1,9 +1,20 @@
 import { db } from "@/lib/db";
-import { chats, customers } from "@/lib/db/schema";
-import { desc, eq } from "drizzle-orm";
+import { chats, customers, owners } from "@/lib/db/schema";
+import { desc, eq, isNull, and } from "drizzle-orm";
 import * as Icons from "lucide-react";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth/guards";
+
+function formatWhatsAppText(text: string) {
+  if (!text) return text;
+  const parts = text.split(/(\*[^\*]+\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <strong key={i} className="font-semibold">{part.slice(1, -1)}</strong>;
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
 
 export default async function ChatsIndexPage() {
   await requirePermission("ATENDIMENTOS_VER");
@@ -12,12 +23,14 @@ export default async function ChatsIndexPage() {
     .select({ chat: chats, customerDeletedAt: customers.deletedAt })
     .from(chats)
     .leftJoin(customers, eq(chats.phone, customers.phone))
+    .leftJoin(owners, eq(chats.phone, owners.phone))
+    .where(and(isNull(chats.deletedAt), isNull(owners.id)))
     .orderBy(desc(chats.lastMessageAt));
 
   return (
-    <div className="flex h-screen bg-white">
+    <div className="flex h-screen bg-white overflow-hidden">
       {/* Lista de Chats (Esquerda) */}
-      <div className="w-1/3 border-r border-gray-200 flex flex-col h-full bg-gray-50/30">
+      <div className="w-[350px] shrink-0 border-r border-gray-200 flex flex-col h-full bg-gray-50/30">
         <div className="p-4 border-b border-gray-200 bg-white flex items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-900">Atendimentos</h2>
           <Link href="/dashboard/settings/whatsapp" className="text-gray-400 hover:text-gray-600 transition-colors" title="Configurar WhatsApp">
@@ -48,7 +61,7 @@ export default async function ChatsIndexPage() {
                           </span>
                         )}
                       </div>
-                      <p className="text-sm text-gray-500 truncate">{chat.lastMessage}</p>
+                      <p className="text-sm text-gray-500 truncate">{formatWhatsAppText(chat.lastMessage || "")}</p>
                     </Link>
                   </li>
                 );
@@ -69,3 +82,4 @@ export default async function ChatsIndexPage() {
     </div>
   );
 }
+

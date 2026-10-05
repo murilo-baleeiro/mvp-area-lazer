@@ -140,6 +140,8 @@ export const autoReplies = sqliteTable("auto_replies", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   keyword: text("keyword").notNull(),
   response: text("response").notNull(),
+  delay: integer("delay").notNull().default(5),
+  isGreeting: integer("is_greeting", { mode: "boolean" }).notNull().default(false),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
   deletedAt: text("deleted_at"),

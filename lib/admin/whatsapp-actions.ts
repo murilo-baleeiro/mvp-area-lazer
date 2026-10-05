@@ -12,18 +12,23 @@ import { requireAdmin, requirePermission } from "@/lib/auth/guards";
 export async function createAutoReplyAction(formData: FormData) {
   await requireAdmin();
 
-  const keyword = (formData.get("keyword") as string)?.trim();
+  const isGreeting = formData.get("isGreeting") === "true";
+  const keyword = (formData.get("keyword") as string)?.trim() || (isGreeting ? "*" : "");
   const response = (formData.get("response") as string)?.trim();
+  const delayStr = formData.get("delay") as string;
+  const delay = delayStr ? parseInt(delayStr, 10) : 5;
 
-  if (!keyword || !response) return;
+  if (!response || (!isGreeting && !keyword)) return;
 
   await db.insert(autoReplies).values({
     keyword,
     response,
+    delay: isNaN(delay) || delay < 0 ? 5 : delay,
+    isGreeting,
     active: true,
   });
 
-  revalidatePath("/dashboard/settings/whatsapp");
+  revalidatePath("/dashboard/settings/bot");
 }
 
 export async function deleteAutoReplyAction(id: string) {
@@ -34,7 +39,7 @@ export async function deleteAutoReplyAction(id: string) {
     .set({ deletedAt: sql`(datetime('now'))` })
     .where(eq(autoReplies.id, id));
 
-  revalidatePath("/dashboard/settings/whatsapp");
+  revalidatePath("/dashboard/settings/bot");
 }
 
 export async function toggleAutoReplyAction(id: string, currentState: boolean) {
@@ -45,7 +50,7 @@ export async function toggleAutoReplyAction(id: string, currentState: boolean) {
     .set({ active: !currentState })
     .where(eq(autoReplies.id, id));
 
-  revalidatePath("/dashboard/settings/whatsapp");
+  revalidatePath("/dashboard/settings/bot");
 }
 
 // ─── Bot mode ──────────────────────────────────────────────────────────────────
@@ -77,14 +82,19 @@ export async function toggleBotModeAction(enabled: boolean) {
 
 export async function sendChatMessageAction(chatId: string, formData: FormData) {
   await requirePermission("ATENDIMENTOS_GERENCIAR");
+  const { getSession } = await import("@/lib/auth/session");
+  const session = await getSession();
+  const operatorName = session?.name || "Operador";
 
   const body = formData.get("body") as string;
   if (!body?.trim()) return;
 
+  const finalBody = `*${operatorName}:*\n${body.trim()}`;
+
   const { outboundMessages } = await import("@/lib/db/schema");
   await db.insert(outboundMessages).values({
     chatId,
-    body: body.trim(),
+    body: finalBody,
   });
 
   revalidatePath(`/dashboard/chats/${encodeURIComponent(chatId)}`);

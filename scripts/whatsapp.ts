@@ -66,7 +66,17 @@ async function run() {
     try {
       const chatId = msg.from;
       const contact = await msg.getContact();
-      const phone = contact.id?.user || contact.number || chatId.split("@")[0];
+      let phone = contact.id?.user || contact.number || chatId.split("@")[0];
+
+        let digits = phone.replace(/\D/g, "");
+        if (digits.startsWith("55") && digits.length >= 12) {
+          digits = digits.substring(2);
+        }
+        if (digits.length === 11) {
+          phone = `(${digits.substring(0,2)}) ${digits.substring(2,7)}-${digits.substring(7)}`;
+        } else if (digits.length === 10) {
+          phone = `(${digits.substring(0,2)}) ${digits.substring(2,6)}-${digits.substring(6)}`;
+        }
 
       // Extração bruta segura e usando fallback do getContact()
       const contactName = contact.pushname || contact.name || (msg as any)._data?.notifyName || phone;
@@ -92,6 +102,29 @@ async function run() {
       const existingChat = await db.select().from(schema.chats).where(eq(schema.chats.id, chatId)).limit(1);
       const now = new Date().toISOString();
 
+      let isFirstMessageOfDay = false;
+      if (existingChat.length === 0) {
+        isFirstMessageOfDay = true;
+      } else {
+        const lastMsgDate = existingChat[0].lastMessageAt ? new Date(existingChat[0].lastMessageAt) : new Date(0);
+        const today = new Date();
+        if (
+          lastMsgDate.getDate() !== today.getDate() ||
+          lastMsgDate.getMonth() !== today.getMonth() ||
+          lastMsgDate.getFullYear() !== today.getFullYear()
+        ) {
+          isFirstMessageOfDay = true;
+        }
+      }
+
+      // Detecção de mensagem de controle (chat deletado/limpo)
+      if ((!msg.body || msg.body.trim() === "") && !msg.hasMedia) {
+        if (existingChat.length > 0) {
+          await db.update(schema.chats).set({ deletedAt: now }).where(eq(schema.chats.id, chatId));
+        }
+        return; // Não salva a mensagem em branco nem gera auto-reply
+      }
+
       if (existingChat.length === 0) {
         await db.insert(schema.chats).values({
           id: chatId,
@@ -100,6 +133,7 @@ async function run() {
           unreadCount: 1,
           lastMessage: msg.body,
           lastMessageAt: now,
+          deletedAt: null, // Garante que não esteja deletado
         });
       } else {
         await db
@@ -110,6 +144,7 @@ async function run() {
             lastMessage: msg.body,
             lastMessageAt: now,
             updatedAt: now,
+            deletedAt: null, // Restaura o chat se estava oculto
           })
           .where(eq(schema.chats.id, chatId));
       }
@@ -130,24 +165,60 @@ async function run() {
 
       if (isBotEnabled) {
         const activeRules = await db.select().from(schema.autoReplies).where(eq(schema.autoReplies.active, true));
-        const bodyLower = msg.body.toLowerCase();
         let matchedRule = null;
-        for (const rule of activeRules) {
-          if (bodyLower.includes(rule.keyword.toLowerCase())) {
-            matchedRule = rule;
-            break;
+
+        if (isFirstMessageOfDay) {
+          matchedRule = activeRules.find(r => r.isGreeting);
+        }
+
+        if (!matchedRule) {
+          const sanitizeText = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+          const sanitizedBody = sanitizeText(msg.body);
+
+          for (const rule of activeRules) {
+            if (rule.isGreeting) continue;
+            
+            const keywords = rule.keyword.split(',').map(k => k.trim()).filter(k => k);
+            let ruleMatched = false;
+            
+            for (const kw of keywords) {
+              const sanitizedKeyword = sanitizeText(kw);
+              // Escape special regex chars EXCEPT star (*)
+              const escapedKeyword = sanitizedKeyword.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+              // Convert star to regex wildcard "\w*" (qualquer caractere de palavra, ideal para plurais/sufixos)
+              const regexStr = escapedKeyword.split('*').join('\\w*');
+              const regex = new RegExp(`\\b${regexStr}\\b`, 'i');
+
+              if (regex.test(sanitizedBody)) {
+                ruleMatched = true;
+                break;
+              }
+            }
+
+            if (ruleMatched) {
+              matchedRule = rule;
+              break;
+            }
           }
         }
 
         if (matchedRule) {
-          await client.sendMessage(msg.from, matchedRule.response);
-          await db.insert(schema.chatMessages).values({
-            id: crypto.randomUUID(),
-            chatId: chatId,
-            body: matchedRule.response,
-            fromMe: true,
-            timestamp: new Date().toISOString(),
-          });
+          const delayInMs = (matchedRule.delay ?? 5) * 1000;
+          const finalBotResponse = `*Atendimento Automático:*\n${matchedRule.response}`;
+          setTimeout(async () => {
+            try {
+              await client.sendMessage(msg.from, finalBotResponse);
+              await db.insert(schema.chatMessages).values({
+                id: crypto.randomUUID(),
+                chatId: chatId,
+                body: finalBotResponse,
+                fromMe: true,
+                timestamp: new Date().toISOString(),
+              });
+            } catch (err) {
+              console.error("[WhatsApp Service] Erro ao enviar resposta automtica:", err);
+            }
+          }, delayInMs);
         }
       }
     } catch (err) {
@@ -185,18 +256,51 @@ async function run() {
       const pending = await db.select().from(schema.outboundMessages).limit(5);
       for (const msg of pending) {
         try {
-          await client.sendMessage(msg.chatId, msg.body);
+          const sentMsg = await client.sendMessage(msg.chatId, msg.body);
           
+          // Capture the real WhatsApp chat ID from the sent message
+          // WA may use @lid format internally instead of @c.us, causing FK failures
+          let realChatId: string = msg.chatId;
+          try {
+            if (sentMsg?.id?.remote) {
+              realChatId = typeof sentMsg.id.remote === 'string'
+                ? sentMsg.id.remote
+                : ((sentMsg.id.remote as any)._serialized ?? msg.chatId);
+            }
+          } catch (_) {}
+          
+          const existingChat = await db.select().from(schema.chats).where(eq(schema.chats.id, realChatId)).limit(1);
+          const now = new Date().toISOString();
+          
+          if (existingChat.length === 0) {
+            let phone = realChatId.split('@')[0];
+            const allOwners = await db.select().from(schema.owners);
+            const matchedOwner = allOwners.find((o: any) => o.phone.replace(/\D/g, '') === phone.replace(/^55/, ''));
+            await db.insert(schema.chats).values({
+              id: realChatId,
+              name: matchedOwner ? matchedOwner.name : phone,
+              phone: matchedOwner ? matchedOwner.phone : phone,
+              unreadCount: 0,
+              lastMessage: msg.body,
+              lastMessageAt: now,
+            });
+          } else {
+            await db.update(schema.chats).set({ 
+              lastMessage: msg.body, 
+              lastMessageAt: now,
+              deletedAt: null // restaura se estava oculto
+            }).where(eq(schema.chats.id, realChatId));
+          }
+
           await db.insert(schema.chatMessages).values({
             id: crypto.randomUUID(),
-            chatId: msg.chatId,
+            chatId: realChatId,
             body: msg.body,
             fromMe: true,
             timestamp: new Date().toISOString(),
           });
           
           // Atualiza a última mensagem do chat e remove da fila
-          await db.update(schema.chats).set({ lastMessage: msg.body, lastMessageAt: new Date().toISOString() }).where(eq(schema.chats.id, msg.chatId));
           await db.delete(schema.outboundMessages).where(eq(schema.outboundMessages.id, msg.id));
         } catch (e) {
           console.error(`[WhatsApp Service] Falha ao enviar mensagem manual para ${msg.chatId}`, e);
