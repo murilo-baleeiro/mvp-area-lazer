@@ -109,8 +109,8 @@ export async function createReservationAction(_prev: ReservationFormState, formD
     const ownerRecord = await db.select().from(owners).where(eq(owners.id, place.ownerId)).limit(1);
 
     if (ownerRecord.length > 0 && customerRecord.length > 0) {
-      const formatCurrency = (val) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val / 100);
-      const formatDate = (dateStr) => dateStr.split('-').reverse().join('/');
+      const formatCurrency = (val: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val / 100);
+      const formatDate = (dateStr: any) => dateStr.split('-').reverse().join('/');
       
       const owner = ownerRecord[0];
       const customer = customerRecord[0];

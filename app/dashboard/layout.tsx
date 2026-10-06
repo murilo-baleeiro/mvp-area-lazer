@@ -52,7 +52,7 @@ export default async function DashboardLayout({
 
   // Filtragem server-side: o cliente recebe apenas os itens autorizados
   const botModeSetting = await db.select().from(systemSettings).where(eq(systemSettings.key, "auto_reply_mode")).limit(1);
-  const botModeEnabled = botModeSetting.length > 0 && botModeSetting[0].value === "true";
+  const botModeValue = botModeSetting.length > 0 && botModeSetting[0].value ? botModeSetting[0].value : "false";
 
   const waStateSetting = await db.select().from(systemSettings).where(eq(systemSettings.key, "wa_state")).limit(1);
   const waState = waStateSetting.length > 0 && waStateSetting[0].value ? JSON.parse(waStateSetting[0].value) : null;
@@ -90,7 +90,7 @@ export default async function DashboardLayout({
         />
 
         {/* Toggle de Bot */}
-        <BotToggle initialMode={botModeEnabled} isWaConnected={isWaConnected} />
+        <BotToggle initialMode={botModeValue} isWaConnected={isWaConnected} />
 
         {/* Footer do sidebar */}
         <div className="px-4 py-4 border-t border-gray-200">

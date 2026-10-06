@@ -1,3 +1,4 @@
+export const dynamic = "force-dynamic";
 import { db } from "@/lib/db";
 import { chats, customers, owners } from "@/lib/db/schema";
 import { desc, eq, isNull, and, isNotNull } from "drizzle-orm";
@@ -16,16 +17,29 @@ function formatWhatsAppText(text: string) {
   });
 }
 
+function normalizePhone(phone: string | null | undefined) {
+  if (!phone) return "";
+  let num = phone.replace(/\D/g, "");
+  if (num.startsWith("55") && num.length > 11) {
+    num = num.substring(2);
+  }
+  return num;
+}
+
 export default async function ChatsIndexPage() {
   await requirePermission("ATENDIMENTOS_VER");
 
-  const chatListRaw = await db
+  const allOwners = await db.select({ phone: owners.phone }).from(owners);
+  const ownerPhones = new Set(allOwners.map(o => normalizePhone(o.phone)).filter(Boolean));
+
+  const rawChats = await db
     .select({ chat: chats, customerDeletedAt: customers.deletedAt })
     .from(chats)
     .leftJoin(customers, eq(chats.phone, customers.phone))
-    .innerJoin(owners, eq(chats.phone, owners.phone))
     .where(isNull(chats.deletedAt))
     .orderBy(desc(chats.lastMessageAt));
+
+  const chatListRaw = rawChats.filter(c => ownerPhones.has(normalizePhone(c.chat.phone)));
 
   return (
     <div className="flex h-screen bg-white overflow-hidden">

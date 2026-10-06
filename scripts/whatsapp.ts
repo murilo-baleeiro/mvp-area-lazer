@@ -3,9 +3,10 @@ import QRCode from "qrcode";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import * as schema from "../lib/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, desc } from "drizzle-orm";
 import path from "path";
 import crypto from "crypto";
+import { generateAIResponse } from "../lib/ai/agent";
 
 // Inicializa DB (usamos a mesma string do .env ou fixa local)
 const sqlite = new Database(path.join(process.cwd(), "data/dev.db"));
@@ -161,9 +162,72 @@ async function run() {
 
       // Lógica de Resposta Automática (Bot Mode)
       const botModeSetting = await db.select().from(schema.systemSettings).where(eq(schema.systemSettings.key, "auto_reply_mode")).limit(1);
-      const isBotEnabled = botModeSetting.length > 0 && botModeSetting[0].value === "true";
+      const botMode = botModeSetting.length > 0 ? botModeSetting[0].value : "false";
 
-      if (isBotEnabled) {
+      if (botMode === "ai") {
+        try {
+          // Busca o histórico recente da conversa (últimas 15 mensagens, menos a atual que já foi salva e será enviada como userMessage)
+          const recentMessages = await db.select()
+            .from(schema.chatMessages)
+            .where(eq(schema.chatMessages.chatId, chatId))
+            .orderBy(desc(schema.chatMessages.timestamp))
+            .limit(15);
+          
+          // Inverte a ordem para ficar cronológica (mais antiga -> mais nova) e formata para o Gemini
+          const aiHistory = recentMessages.reverse().map(m => ({
+            role: m.fromMe ? "model" : "user",
+            content: m.body
+          }));
+
+          // Remove a mensagem atual do histórico para não enviar duplicado
+          if (aiHistory.length > 0 && aiHistory[aiHistory.length - 1].content === msg.body && aiHistory[aiHistory.length - 1].role === "user") {
+            aiHistory.pop();
+          }
+
+          // Normaliza o histórico para as regras estritas do Gemini (deve começar com user e deve intercalar)
+          let normalizedHistory: any[] = [];
+          for (const m of aiHistory) {
+            if (normalizedHistory.length === 0) {
+              if (m.role === "user") normalizedHistory.push(m);
+            } else {
+              if (normalizedHistory[normalizedHistory.length - 1].role !== m.role) {
+                normalizedHistory.push(m);
+              } else {
+                // Concatena textos se a mesma pessoa mandou duas mensagens seguidas
+                normalizedHistory[normalizedHistory.length - 1].content += "\n" + m.content;
+              }
+            }
+          }
+
+          // Gera a resposta na IA (leva de 1 a 3 segundos normalmente)
+          const finalBotResponse = await generateAIResponse(msg.body, normalizedHistory, phone);
+          
+          if (finalBotResponse) {
+            // Calcula um tempo de delay aleatório entre 3 e 5 segundos
+            const delayInMs = Math.floor(Math.random() * (5000 - 3000 + 1)) + 5000;
+            
+            setTimeout(async () => {
+              try {
+                // Envia a mensagem
+                await client.sendMessage(msg.from, finalBotResponse);
+                
+                // Salva no banco de dados
+                await db.insert(schema.chatMessages).values({
+                  id: crypto.randomUUID(),
+                  chatId: chatId,
+                  body: finalBotResponse,
+                  fromMe: true,
+                  timestamp: new Date().toISOString(),
+                });
+              } catch (err) {
+                console.error("[WhatsApp Service] Erro ao enviar resposta da IA após delay:", err);
+              }
+            }, delayInMs);
+          }
+        } catch (err) {
+          console.error("[WhatsApp Service] Erro no Agente de IA:", err);
+        }
+      } else if (botMode === "true") {
         const activeRules = await db.select().from(schema.autoReplies).where(eq(schema.autoReplies.active, true));
         let matchedRule = null;
 
@@ -183,9 +247,7 @@ async function run() {
             
             for (const kw of keywords) {
               const sanitizedKeyword = sanitizeText(kw);
-              // Escape special regex chars EXCEPT star (*)
               const escapedKeyword = sanitizedKeyword.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-              // Convert star to regex wildcard "\w*" (qualquer caractere de palavra, ideal para plurais/sufixos)
               const regexStr = escapedKeyword.split('*').join('\\w*');
               const regex = new RegExp(`\\b${regexStr}\\b`, 'i');
 

@@ -1,8 +1,9 @@
+import { execSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+
 import { users } from "../lib/db/schema";
 import bcrypt from "bcryptjs";
 
@@ -35,9 +36,9 @@ async function main() {
   const sqlite = new Database(DB_PATH);
   const db = drizzle(sqlite, { schema: { users } });
 
-  console.log("📦 Aplicando migrações...");
-  migrate(db, { migrationsFolder: "./drizzle" });
-  console.log("✅ Migrações aplicadas com sucesso!");
+  console.log("🚀 Sincronizando schema com o banco de dados (push)...");
+  execSync("npx drizzle-kit push", { stdio: "inherit" });
+  console.log("✅ Sincronização concluída com sucesso!");
 
   console.log("🌱 Inserindo dados iniciais (seed)...");
   const DEFAULT_SEED_PASSWORD = "Admin@12345";

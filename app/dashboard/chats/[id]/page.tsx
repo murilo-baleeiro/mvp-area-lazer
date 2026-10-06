@@ -1,3 +1,4 @@
+export const dynamic = "force-dynamic";
 import { db } from "@/lib/db";
 import { chats, chatMessages, customers, owners } from "@/lib/db/schema";
 import { eq, desc, asc, isNull , and} from "drizzle-orm";
@@ -85,7 +86,7 @@ export default async function ChatDetailPage({ params }: Props) {
   }
 
   const allOwners = await db.select({ phone: owners.phone }).from(owners);
-  const ownerPhones = new Set(allOwners.map(o => normalizePhone(o.phone)));
+  const ownerPhones = new Set(allOwners.map(o => normalizePhone(o.phone)).filter(Boolean));
 
   const rawChats = await db
     .select({ chat: chats, customerDeletedAt: customers.deletedAt })

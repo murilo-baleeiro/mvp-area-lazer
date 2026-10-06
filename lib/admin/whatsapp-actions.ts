@@ -56,7 +56,7 @@ export async function toggleAutoReplyAction(id: string, currentState: boolean) {
 // ─── Bot mode ──────────────────────────────────────────────────────────────────
 // Somente ADMIN pode ligar/desligar o modo automático.
 
-export async function toggleBotModeAction(enabled: boolean) {
+export async function toggleBotModeAction(mode: string) {
   await requireAdmin();
 
   const existing = await db
@@ -66,11 +66,11 @@ export async function toggleBotModeAction(enabled: boolean) {
     .limit(1);
 
   if (existing.length === 0) {
-    await db.insert(systemSettings).values({ key: "auto_reply_mode", value: enabled.toString() });
+    await db.insert(systemSettings).values({ key: "auto_reply_mode", value: mode });
   } else {
     await db
       .update(systemSettings)
-      .set({ value: enabled.toString(), updatedAt: new Date().toISOString() })
+      .set({ value: mode, updatedAt: new Date().toISOString() })
       .where(eq(systemSettings.key, "auto_reply_mode"));
   }
 

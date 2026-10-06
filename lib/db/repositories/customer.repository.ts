@@ -12,6 +12,11 @@ export const customerRepository = {
     return result[0] || null;
   },
 
+  async findByPhone(phone: string): Promise<Customer | null> {
+    const result = await db.select().from(customers).where(and(eq(customers.phone, phone), isNull(customers.deletedAt))).limit(1);
+    return result[0] || null;
+  },
+
   async create(data: Omit<NewCustomer, "id" | "createdAt" | "updatedAt">): Promise<Customer> {
     const [customer] = await db.insert(customers).values(data).returning();
     return customer;
